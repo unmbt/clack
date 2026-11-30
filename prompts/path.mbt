@@ -118,6 +118,7 @@ pub async fn path_with(
   directory~ : Bool = false,
   initial_value? : String,
   validate? : (String) -> String?,
+  validate_async? : async (String) -> String?,
   allow_back~ : Bool = false,
   session? : Session,
 ) -> @core.PromptOutcome[String] raise @term.TermError {
@@ -143,6 +144,17 @@ pub async fn path_with(
   let initial_opts = compute_path_options(
     start_input, directory, exists, is_dir, list_dir,
   )
+  let mut initial_idx : Int32? = None
+  match initial_value {
+    Some(init_v) =>
+      for i in 0..<initial_opts.length() {
+        if initial_opts[i].value == init_v {
+          initial_idx = Some(i)
+          break
+        }
+      }
+    None => ()
+  }
 
   if !s.is_interactive() {
     match s.non_interactive {
@@ -151,18 +163,34 @@ pub async fn path_with(
           "Interactive terminal required for path prompt: \{message}",
         )
       UseDefaults => {
-        let candidate = if !initial_opts.is_empty() {
-          initial_opts[0].value
-        } else {
-          start_input
+        let candidate = match initial_idx {
+          Some(i) => initial_opts[i].value
+          None =>
+            if !initial_opts.is_empty() {
+              initial_opts[0].value
+            } else {
+              start_input
+            }
         }
         match combined_validate(candidate) {
           Some(err) =>
             raise NotInteractive(
               "Default path failed validation for '\{message}': \{err}",
             )
-          None => return Submitted(candidate)
+          None => ()
         }
+        match validate_async {
+          Some(vfn) =>
+            match run_async_validator(vfn, candidate) {
+              Some(err) =>
+                raise NotInteractive(
+                  "Default path failed validation for '\{message}': \{err}",
+                )
+              None => ()
+            }
+          None => ()
+        }
+        return Submitted(candidate)
       }
     }
   }
@@ -171,9 +199,12 @@ pub async fn path_with(
     message,
     initial_opts,
     initial_user_input=start_input,
+    initial_index?=initial_idx,
     max_items=5,
     complete_on_tab=true,
     filter=fn(_q, _opt) { true },
+    value_to_string=fn(v) { v },
+    empty_error="Please select a path",
     validate=combined_validate,
     with_guide=s.with_guide,
   )
@@ -181,6 +212,8 @@ pub async fn path_with(
   run_prompt_core(
     model.as_adapter(),
     allow_back~,
+    set_phase=fn(p) { model.set_phase(p) },
+    validate_async?,
     after_key=async fn() noraise {
       let cur_q = model.query()
       if cur_q != last_query.val {
@@ -205,6 +238,7 @@ pub async fn path(
   directory~ : Bool = false,
   initial_value? : String,
   validate? : (String) -> String?,
+  validate_async? : async (String) -> String?,
   allow_back~ : Bool = false,
   session? : Session,
 ) -> @core.PromptOutcome[String] raise @term.TermError {
@@ -221,6 +255,7 @@ pub async fn path(
     directory~,
     initial_value?,
     validate?,
+    validate_async?,
     allow_back~,
     session?,
   )

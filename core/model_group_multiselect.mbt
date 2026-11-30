@@ -79,6 +79,7 @@ pub fn[T] GroupMultiSelectModel::GroupMultiSelectModel(
   message : String,
   groups : Array[GroupOption[T]],
   initial_indices~ : Array[Int32] = [],
+  initial_cursor~ : Int32 = 0,
   required~ : Bool = true,
   max_items? : Int32,
   selectable_groups~ : Bool = true,
@@ -116,7 +117,8 @@ pub fn[T] GroupMultiSelectModel::GroupMultiSelectModel(
     }
   }
   let has_any_enabled = flat_options.any(o => !o.disabled)
-  match find_group_cursor(rows, flat_options, selectable_groups, 0, 0) {
+  match
+    find_group_cursor(rows, flat_options, selectable_groups, initial_cursor, 0) {
     Some(cur) if has_any_enabled =>
       {
         message,
@@ -165,6 +167,7 @@ pub fn[T : Eq] GroupMultiSelectModel::from_initial_values(
   message : String,
   groups : Array[GroupOption[T]],
   initial_values~ : Array[T] = [],
+  cursor_at? : T,
   required~ : Bool = true,
   max_items? : Int32,
   selectable_groups~ : Bool = true,
@@ -173,19 +176,29 @@ pub fn[T : Eq] GroupMultiSelectModel::from_initial_values(
   with_guide~ : Bool = true,
 ) -> GroupMultiSelectModel[T] {
   let initial_indices : Array[Int32] = []
+  let mut initial_cursor : Int32 = 0
   let mut flat_idx : Int32 = 0
+  let mut row_idx : Int32 = 0
   for grp in groups {
+    row_idx += 1 // GroupHeaderRow
     for opt in grp.options {
       if initial_values.contains(opt.value) {
         initial_indices.push(flat_idx)
       }
+      match cursor_at {
+        Some(target) if opt.value == target && !opt.disabled =>
+          initial_cursor = row_idx
+        _ => ()
+      }
       flat_idx += 1
+      row_idx += 1
     }
   }
   GroupMultiSelectModel(
     message,
     groups,
     initial_indices~,
+    initial_cursor~,
     required~,
     max_items?,
     selectable_groups~,

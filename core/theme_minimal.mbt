@@ -419,12 +419,12 @@ pub impl Theme for MinimalTheme with fn render_intro(_self, title, styler) {
 
 ///|
 pub impl Theme for MinimalTheme with fn render_outro(self, message, styler) {
-  styler.green(self.u("✔", "+")) + " " + message.to_owned()
+  styler.green(self.u("✔", "+")) + " " + message.to_owned() + "\n"
 }
 
 ///|
 pub impl Theme for MinimalTheme with fn render_cancel(self, message, styler) {
-  styler.red(self.u("✖", "x")) + " " + styler.red(message)
+  styler.red(self.u("✖", "x")) + " " + styler.red(message) + "\n"
 }
 
 ///|

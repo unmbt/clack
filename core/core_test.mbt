@@ -695,7 +695,7 @@ test "P0 regressions: PasswordModel async clear_on_error, DateModel Down/inline_
   inspect(dm.formatted_value(), content="yyyy/12/31")
 
   let dm_err = @core.DateModel("Date", format=Mdy)
-  ignore(dm_err.on_key(ev(Char('9'))))
+  ignore(dm_err.on_key(ev(Char('1'))))
   ignore(dm_err.on_key(ev(Char('9'))))
   let has_inline = match dm_err.view().body {
     DateInput(inline_error=Some(msg), ..) =>
@@ -757,4 +757,128 @@ test "P0 regressions: PasswordModel async clear_on_error, DateModel Down/inline_
   let r = @core.InlineDiffRenderer()
   ignore(r.patch(["l1", "l2", "l3", "l4"], 80, sync_output=false))
   inspect(r.on_resize(), content="\u{001b}[3A\r\u{001b}[2K\u{001b}[J")
+}
+
+///|
+test "P1 regressions: Date smart entry/bounds/keys, MultiLine double-Enter/Tab, Autocomplete, Theme styling" {
+  // P1-1: DateModel pre-fills default_value, clamps to min/max, smart digit, Shift+Tab, vim keys, blank cancel
+  let d1 = @core.DateModel(
+    "Release",
+    format=Ymd,
+    default_value=@core.SimpleDate(2026, 6, 15),
+    min_date=@core.SimpleDate(2026, 6, 10),
+    max_date=@core.SimpleDate(2026, 6, 20),
+  )
+  inspect(d1.formatted_value(), content="2026/06/15")
+  // Down on Year=2026 clamps at min_date.year=2026
+  ignore(d1.on_key(ev(Down)))
+  inspect(d1.formatted_value(), content="2026/06/15")
+  // Vim 'l' moves to Month, 'l' moves to Day, 'j' decrements, Shift+Tab moves back to Month
+  ignore(d1.on_key(ev(Char('l'))))
+  ignore(d1.on_key(ev(Char('l'))))
+  ignore(d1.on_key(ev(Char('j'))))
+  inspect(d1.formatted_value(), content="2026/06/14")
+  ignore(d1.on_key(ev(BackTab)))
+  ignore(d1.on_key(ev(Backspace)))
+  inspect(d1.formatted_value(), content="2026/mm/14")
+  // Smart single digit '5' on MDY Month -> "05" and advances to Day
+  let d2 = @core.DateModel("Date", format=Mdy)
+  ignore(d2.on_key(ev(Char('5'))))
+  inspect(d2.formatted_value(), content="05/dd/yyyy")
+  // Blank cancel produces None summary (no strikethrough yyyy/mm/dd)
+  let d3 = @core.DateModel("Blank", format=Ymd)
+  ignore(d3.on_key(ev(Escape)))
+  debug_inspect(d3.view().submitted_summary, content="None")
+
+  // P1-2: MultiLine requires double Enter even when empty, and Tab inserts '\t' when !show_submit
+  let ml = @core.MultiLineModel("Bio", show_submit=false)
+  debug_inspect(ml.on_key(ev(Enter)), content="None")
+  debug_inspect(ml.on_key(ev(Enter)), content="Some(Submitted(\"\"))")
+  let ml2 = @core.MultiLineModel("Bio", show_submit=false, initial_value="hi")
+  ignore(ml2.on_key(ev(Tab)))
+  inspect(ml2.value(), content="hi\t")
+  let ml3 = @core.MultiLineModel("Bio", show_submit=false, initial_value="a\n")
+  ignore(ml3.on_key(ev(Left)))
+  ignore(ml3.on_key(ev(Right)))
+  debug_inspect(ml3.on_key(ev(Enter)), content="None")
+
+  // P1-3: Autocomplete options_fn + explicit filter, value_to_string matching & Tab completion
+  let ac_fn = @core.AutocompleteModel(
+    "Pick",
+    [],
+    options_fn=fn(_) {
+      [@core.SelectOption("a", "Alpha"), @core.SelectOption("b", "Beta")]
+    },
+    filter=fn(_q, _opt) { false },
+  )
+  inspect(ac_fn.filtered_count(), content="0")
+  let ac_val = @core.AutocompleteModel(
+    "Lang",
+    [
+      @core.SelectOption("ts", "TypeScript Language"),
+      @core.SelectOption("py", "Snake"),
+    ],
+    complete_on_tab=true,
+  )
+  ignore(ac_val.on_key(ev(Tab)))
+  inspect(ac_val.query(), content="ts")
+  let ac_search = @core.AutocompleteModel("Lang", [
+    @core.SelectOption("py", "Snake"),
+  ])
+  ignore(ac_search.on_key(ev(Char('p'))))
+  ignore(ac_search.on_key(ev(Char('y'))))
+  inspect(ac_search.filtered_count(), content="1")
+
+  // P1-3b: AutocompleteMultiSelect Tab fills placeholder before toggling
+  let ams = @core.AutocompleteMultiSelectModel(
+    "Tags",
+    [@core.SelectOption("cli", "CLI")],
+    placeholder="cli",
+  )
+  ignore(ams.on_key(ev(Tab)))
+  inspect(ams.query(), content="cli")
+  debug_inspect(ams.selected_indices(), content="[]")
+
+  // P1-4 & P1-6 & P1-7 Theme assertions
+  let clack = @core.ClackTheme()
+  let color = @ansi.Styler(level=Ansi16)
+  let plain = @ansi.Styler(level=None)
+  // Password error frame hides cursor
+  let pm = @core.PasswordModel("Secret", validate=fn(_) { Some("Too short") })
+  ignore(pm.on_key(ev(Char('a'))))
+  ignore(pm.on_key(ev(Enter)))
+  let pm_lines = clack.render_frame(pm.view(), plain, 80)
+  inspect(pm_lines[2], content="│  ▪")
+  // MultiSelect required warning renders 2nd-line keycap hint
+  let mm = @core.MultiSelectModel(
+    "Choose",
+    [@core.SelectOption("a", "A")],
+    required=true,
+  )
+  ignore(mm.on_key(ev(Enter)))
+  let mm_out = clack.render_frame(mm.view(), plain, 80).join("\n")
+  inspect(mm_out.contains("Press  space  to select"), content="true")
+  // GroupMultiSelect wrapped line preserves tree prefix '│ '
+  let gms = @core.GroupMultiSelectModel("Pkgs", [
+    @core.GroupOption("Core", [
+      @core.SelectOption(
+        "long", "very-long-package-name-that-wraps-across-lines",
+      ),
+      @core.SelectOption("short", "short"),
+    ]),
+  ])
+  let gms_lines = clack.render_frame(gms.view(), plain, 26)
+  let has_tree_cont = gms_lines.any(fn(l) { l.has_prefix("│  │   ") })
+  inspect(has_tree_cont, content="true")
+  // Confirm multiline title continuation bar is gray (\x1b[90m), not cyan (\x1b[36m)
+  let cm = @core.ConfirmModel(
+    "A very long confirmation prompt message that wraps across multiple lines",
+  )
+  let cm_lines = clack.render_frame(cm.view(), color, 28)
+  inspect(cm_lines[2].contains("\u{001b}[90m"), content="true")
+  inspect(cm_lines[2].contains("\u{001b}[36m"), content="false")
+  // MinimalTheme outro & cancel include trailing newline
+  let minimal = @core.MinimalTheme()
+  inspect(minimal.render_outro("Done", plain).has_suffix("\n"), content="true")
+  inspect(minimal.render_cancel("Bye", plain).has_suffix("\n"), content="true")
 }

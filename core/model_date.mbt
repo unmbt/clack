@@ -34,6 +34,26 @@ fn pad_digits(n : Int32, width : Int32) -> String {
 }
 
 ///|
+fn pad_left_underscore(s : String, width : Int32) -> String {
+  let len = s.length()
+  if len >= width {
+    s
+  } else {
+    repeat_str("_", width - len) + s
+  }
+}
+
+///|
+fn strip_underscores(s : String) -> String {
+  s.replace_all(old="_", new="")
+}
+
+///|
+fn is_segment_blank(s : String) -> Bool {
+  strip_underscores(s) == ""
+}
+
+///|
 pub fn SimpleDate::to_iso_string(self : SimpleDate) -> String {
   pad_digits(self.year, 4) +
   "-" +
@@ -91,17 +111,29 @@ fn segment_label(kind : DateSegmentKind) -> String {
 
 ///|
 fn parse_digits_opt(s : String) -> Int32? {
-  if s == "" {
+  let clean = strip_underscores(s)
+  if clean == "" {
     return None
   }
   let mut acc : Int32 = 0
-  for ch in s.to_array() {
+  for ch in clean.to_array() {
     if ch < '0' || ch > '9' {
       return None
     }
     acc = acc * 10 + (ch.to_int() - '0'.to_int())
   }
   Some(acc)
+}
+
+///|
+fn clamp_i32(val : Int32, lo : Int32, hi : Int32) -> Int32 {
+  if val < lo {
+    lo
+  } else if val > hi {
+    hi
+  } else {
+    val
+  }
 }
 
 ///|
@@ -114,6 +146,8 @@ pub struct DateModel {
   priv mut month_buf : String
   priv mut day_buf : String
   priv mut seg_index : Int32
+  priv mut segment_selected : Bool
+  priv mut pending_tens_digit : Char?
   priv default_value : SimpleDate?
   priv min_date : SimpleDate?
   priv max_date : SimpleDate?
@@ -136,7 +170,11 @@ pub fn DateModel::DateModel(
   validate? : (SimpleDate) -> String?,
   with_guide~ : Bool = true,
 ) -> DateModel {
-  let (yb, mb, db) = match initial_value {
+  let prefill = match initial_value {
+    Some(d) => Some(d)
+    None => default_value
+  }
+  let (yb, mb, db) = match prefill {
     Some(d) =>
       (pad_digits(d.year, 4), pad_digits(d.month, 2), pad_digits(d.day, 2))
     None => ("", "", "")
@@ -149,6 +187,8 @@ pub fn DateModel::DateModel(
     month_buf: mb,
     day_buf: db,
     seg_index: 0,
+    segment_selected: true,
+    pending_tens_digit: None,
     default_value,
     min_date,
     max_date,
@@ -158,6 +198,11 @@ pub fn DateModel::DateModel(
     with_guide,
     final_date: None,
   }
+}
+
+///|
+pub fn DateModel::set_phase(self : DateModel, phase : PromptPhase) -> Unit {
+  self.phase = phase
 }
 
 ///|
@@ -187,7 +232,13 @@ pub fn DateModel::formatted_value(self : DateModel) -> String {
   let parts : Array[String] = []
   for seg in self.segments {
     let raw = self.get_buf(seg)
-    parts.push(if raw == "" { segment_label(seg) } else { raw })
+    parts.push(
+      if is_segment_blank(raw) {
+        segment_label(seg)
+      } else {
+        raw.replace_all(old="_", new=" ")
+      },
+    )
   }
   parts.join(self.separator)
 }
@@ -206,58 +257,122 @@ fn DateModel::format_simple_date(self : DateModel, d : SimpleDate) -> String {
 }
 
 ///|
-fn DateModel::step_segment(self : DateModel, delta : Int32) -> Unit {
-  let kind = self.segments[self.seg_index]
+fn DateModel::try_current_valid_date(self : DateModel) -> SimpleDate? {
+  if self.year_buf.contains("_") ||
+    self.month_buf.contains("_") ||
+    self.day_buf.contains("_") {
+    return None
+  }
+  let y = match parse_digits_opt(self.year_buf) {
+    Some(v) if v >= 1 && v <= 9999 => v
+    _ => return None
+  }
+  let m = match parse_digits_opt(self.month_buf) {
+    Some(v) if v >= 1 && v <= 12 => v
+    _ => return None
+  }
+  let max_d = days_in_month(y, m)
+  let d = match parse_digits_opt(self.day_buf) {
+    Some(v) if v >= 1 && v <= max_d => v
+    _ => return None
+  }
+  Some(SimpleDate(y, m, d))
+}
+
+///|
+fn DateModel::segment_bounds(
+  self : DateModel,
+  kind : DateSegmentKind,
+) -> (Int32, Int32) {
+  let cur_y = parse_digits_opt(self.year_buf).unwrap_or(0)
+  let cur_m = parse_digits_opt(self.month_buf).unwrap_or(0)
   match kind {
     Year => {
-      let cur = match parse_digits_opt(self.year_buf) {
-        Some(v) => v
-        None => 2026
+      let lo = match self.min_date {
+        Some(d) => d.year
+        None => 1
       }
-      let next = if cur + delta < 1 {
-        9999
-      } else if cur + delta > 9999 {
-        1
-      } else {
-        cur + delta
+      let hi = match self.max_date {
+        Some(d) => d.year
+        None => 9999
       }
-      self.year_buf = pad_digits(next, 4)
+      (lo, hi)
     }
     Month => {
-      let next = match parse_digits_opt(self.month_buf) {
-        Some(v) if v >= 1 && v <= 12 => (v - 1 + delta + 12) % 12 + 1
-        _ => if delta > 0 { 1 } else { 12 }
-      }
-      self.month_buf = pad_digits(next, 2)
-    }
-    Day => {
-      let y = match parse_digits_opt(self.year_buf) {
-        Some(v) if v > 0 => v
-        _ => 2026
-      }
-      let m = match parse_digits_opt(self.month_buf) {
-        Some(v) if v >= 1 && v <= 12 => v
+      let lo = match self.min_date {
+        Some(d) if cur_y == d.year => d.month
         _ => 1
       }
-      let max_d = days_in_month(y, m)
-      let next = match parse_digits_opt(self.day_buf) {
-        Some(v) if v >= 1 && v <= max_d => (v - 1 + delta + max_d) % max_d + 1
-        _ => if delta > 0 { 1 } else { max_d }
+      let hi = match self.max_date {
+        Some(d) if cur_y == d.year => d.month
+        _ => 12
       }
-      self.day_buf = pad_digits(next, 2)
+      (lo, hi)
+    }
+    Day => {
+      let eff_y = if cur_y > 0 { cur_y } else { 2001 }
+      let eff_m = if cur_m >= 1 && cur_m <= 12 { cur_m } else { 1 }
+      let lo = match self.min_date {
+        Some(d) if cur_y == d.year && cur_m == d.month => d.day
+        _ => 1
+      }
+      let hi = match self.max_date {
+        Some(d) if cur_y == d.year && cur_m == d.month => d.day
+        _ => days_in_month(eff_y, eff_m)
+      }
+      (lo, hi)
     }
   }
+}
+
+///|
+fn DateModel::navigate(self : DateModel, dir : Int32) -> Unit {
+  self.inline_error = None
+  self.pending_tens_digit = None
+  let next = clamp_i32(self.seg_index + dir, 0, self.segments.length() - 1)
+  self.seg_index = next
+  self.segment_selected = true
+}
+
+///|
+fn DateModel::step_segment(self : DateModel, delta : Int32) -> Unit {
+  let kind = self.segments[self.seg_index]
+  let raw = self.get_buf(kind)
+  let blank = is_segment_blank(raw)
+  let (lo, hi) = self.segment_bounds(kind)
+  let eff_lo = if lo <= hi { lo } else { hi }
+  let eff_hi = if lo <= hi { hi } else { lo }
+  let next = if blank {
+    if delta > 0 {
+      eff_lo
+    } else {
+      eff_hi
+    }
+  } else {
+    let cur = parse_digits_opt(raw).unwrap_or(0)
+    clamp_i32(cur + delta, eff_lo, eff_hi)
+  }
+  self.set_buf(kind, pad_digits(next, segment_width(kind)))
+  self.segment_selected = true
+  self.pending_tens_digit = None
 }
 
 ///|
 fn DateModel::validate_and_build(
   self : DateModel,
 ) -> Result[SimpleDate, String] {
-  if self.year_buf == "" && self.month_buf == "" && self.day_buf == "" {
+  if is_segment_blank(self.year_buf) &&
+    is_segment_blank(self.month_buf) &&
+    is_segment_blank(self.day_buf) {
     match self.default_value {
       Some(d) => return Ok(d)
       None => return Err("Please enter a valid date")
     }
+  }
+  if self.year_buf.contains("_") ||
+    self.month_buf.contains("_") ||
+    self.day_buf.contains("_") {
+    return Err("Please enter a valid date")
   }
   let y = match parse_digits_opt(self.year_buf) {
     Some(v) if v >= 1 && v <= 9999 => v
@@ -298,6 +413,110 @@ fn DateModel::validate_and_build(
 }
 
 ///|
+fn DateModel::handle_digit(self : DateModel, ch : Char) -> Unit {
+  let kind = self.segments[self.seg_index]
+  let max_w = segment_width(kind)
+  let cur = self.get_buf(kind)
+  let blank = is_segment_blank(cur)
+
+  // Pending tens digit for Month / Day smart 2-digit entry
+  if self.segment_selected && !blank {
+    match self.pending_tens_digit {
+      Some(tens) => {
+        let new_val = tens.to_string() + ch.to_string()
+        let parsed = parse_digits_opt(new_val).unwrap_or(0)
+        match kind {
+          Month if parsed == 0 || parsed > 12 => {
+            self.inline_error = Some("There are only 12 months in a year")
+            self.pending_tens_digit = None
+            self.segment_selected = false
+            return
+          }
+          Day if parsed == 0 || parsed > 31 => {
+            self.inline_error = Some("There are only 31 days in any month")
+            self.pending_tens_digit = None
+            self.segment_selected = false
+            return
+          }
+          _ => ()
+        }
+        self.inline_error = None
+        self.set_buf(kind, new_val)
+        self.pending_tens_digit = None
+        self.segment_selected = false
+        // Surface calendar day-count inline error (e.g. 2025-02-29) without blocking entry
+        if kind is Day {
+          match
+            (parse_digits_opt(self.year_buf), parse_digits_opt(self.month_buf)) {
+            (Some(y), Some(m)) if y >= 1 &&
+              y <= 9999 &&
+              m >= 1 &&
+              m <= 12 &&
+              !self.year_buf.contains("_") => {
+              let max_d = days_in_month(y, m)
+              if parsed > max_d {
+                self.inline_error = Some(
+                  "There are only \{max_d} days in month \{m}",
+                )
+              }
+            }
+            _ => ()
+          }
+        }
+        if self.seg_index + 1 < self.segments.length() {
+          self.seg_index += 1
+          self.segment_selected = true
+        }
+        return
+      }
+      None => ()
+    }
+  }
+
+  // Clear-on-type when typing into a selected filled segment
+  let mut working = cur
+  if self.segment_selected && !blank {
+    working = ""
+  }
+  self.segment_selected = false
+  self.pending_tens_digit = None
+
+  match kind {
+    Year => {
+      let digits = strip_underscores(working)
+      let next_digits = if digits.length() >= max_w {
+        ch.to_string()
+      } else {
+        digits + ch.to_string()
+      }
+      let padded = pad_left_underscore(next_digits, max_w)
+      self.set_buf(Year, padded)
+      self.inline_error = None
+      if !padded.contains("_") && self.seg_index + 1 < self.segments.length() {
+        self.seg_index += 1
+        self.segment_selected = true
+      }
+    }
+    Month | Day => {
+      let digit = ch.to_int() - '0'.to_int()
+      let new_val = "0" + ch.to_string()
+      self.set_buf(kind, new_val)
+      self.inline_error = None
+      let max_tens = if kind is Month { 1 } else { 2 }
+      if digit <= max_tens {
+        self.segment_selected = true
+        self.pending_tens_digit = Some(ch)
+      } else if self.seg_index + 1 < self.segments.length() {
+        self.seg_index += 1
+        self.segment_selected = true
+      } else {
+        self.segment_selected = true
+      }
+    }
+  }
+}
+
+///|
 pub fn DateModel::on_key(
   self : DateModel,
   event : KeyEvent,
@@ -306,6 +525,15 @@ pub fn DateModel::on_key(
   if is_cancel_event(event) {
     self.phase = Cancelled
     return Some(Cancelled)
+  }
+  // Shift+Tab moves to previous date segment when not at segment 0;
+  // at segment 0 with allow_back=true it steps back in the wizard.
+  if event.code == BackTab && self.seg_index > 0 {
+    if self.phase is (Initial | Warning(_) | Error(_)) {
+      self.phase = Active
+    }
+    self.navigate(-1)
+    return None
   }
   if is_back_event(event, allow_back) {
     self.phase = Reverted
@@ -318,79 +546,46 @@ pub fn DateModel::on_key(
   if self.phase is (Initial | Warning(_) | Error(_)) {
     self.phase = Active
   }
-  self.inline_error = None
   match event.code {
-    Left => if self.seg_index > 0 { self.seg_index -= 1 }
-    Right | Tab =>
-      if self.seg_index + 1 < self.segments.length() {
-        self.seg_index += 1
-      }
-    Up => self.step_segment(1)
-    Down => self.step_segment(-1)
+    Left => self.navigate(-1)
+    Right | Tab => self.navigate(1)
+    BackTab => self.navigate(-1)
+    Up => {
+      self.inline_error = None
+      self.step_segment(1)
+    }
+    Down => {
+      self.inline_error = None
+      self.step_segment(-1)
+    }
+    Char('h') if !event.ctrl && !event.alt => self.navigate(-1)
+    Char('l') if !event.ctrl && !event.alt => self.navigate(1)
+    Char('k') if !event.ctrl && !event.alt => {
+      self.inline_error = None
+      self.step_segment(1)
+    }
+    Char('j') if !event.ctrl && !event.alt => {
+      self.inline_error = None
+      self.step_segment(-1)
+    }
     Backspace => {
+      self.inline_error = None
+      self.pending_tens_digit = None
       let kind = self.segments[self.seg_index]
-      let cur = self.get_buf(kind)
-      if cur == "" {
-        if self.seg_index > 0 {
-          self.seg_index -= 1
-        }
+      if is_segment_blank(self.get_buf(kind)) {
+        self.navigate(-1)
       } else {
-        let chars = cur.to_array()
-        self.set_buf(
-          kind,
-          String::from_array(chars[:chars.length() - 1].to_owned()),
-        )
+        self.set_buf(kind, "")
+        self.segment_selected = true
       }
     }
-    Char(ch) if !event.ctrl && !event.alt && ch >= '0' && ch <= '9' => {
-      let kind = self.segments[self.seg_index]
-      let max_w = segment_width(kind)
-      let cur = self.get_buf(kind)
-      let next = if cur.length() >= max_w {
-        ch.to_string()
-      } else {
-        cur + ch.to_string()
-      }
-      self.set_buf(kind, next)
-      let mut has_inline_err = false
-      if next.length() == max_w {
-        match (kind, parse_digits_opt(next)) {
-          (Month, Some(m)) if m == 0 || m > 12 => {
-            self.inline_error = Some("There are only 12 months in a year")
-            has_inline_err = true
-          }
-          (Day, Some(d)) => {
-            let max_d = match
-              (
-                parse_digits_opt(self.year_buf),
-                parse_digits_opt(self.month_buf),
-              ) {
-              (Some(y), Some(m)) if y >= 1 && y <= 9999 && m >= 1 && m <= 12 =>
-                days_in_month(y, m)
-              _ => 31
-            }
-            if d == 0 || d > max_d {
-              self.inline_error = match parse_digits_opt(self.month_buf) {
-                Some(m) if m >= 1 && m <= 12 =>
-                  Some("There are only \{max_d} days in month \{m}")
-                _ => Some("There are only 31 days in a month")
-              }
-              has_inline_err = true
-            }
-          }
-          _ => ()
-        }
-      }
-      if !has_inline_err &&
-        next.length() == max_w &&
-        self.seg_index + 1 < self.segments.length() {
-        self.seg_index += 1
-      }
-    }
+    Char(ch) if !event.ctrl && !event.alt && ch >= '0' && ch <= '9' =>
+      self.handle_digit(ch)
     Enter =>
       match self.validate_and_build() {
         Ok(date) => {
           self.final_date = Some(date)
+          self.inline_error = None
           self.phase = Submitted
           return Some(Submitted(date))
         }
@@ -409,8 +604,14 @@ pub fn DateModel::view(self : DateModel) -> FrameSpec {
   let seg_views : Array[DateSegmentView] = []
   for i in 0..<self.segments.length() {
     let kind = self.segments[i]
+    let raw = self.get_buf(kind)
+    let display = if is_segment_blank(raw) {
+      ""
+    } else {
+      raw.replace_all(old="_", new=" ")
+    }
     seg_views.push({
-      text: self.get_buf(kind),
+      text: display,
       label: segment_label(kind),
       is_active: i == self.seg_index,
     })
@@ -421,7 +622,11 @@ pub fn DateModel::view(self : DateModel) -> FrameSpec {
         Some(d) => Some(self.format_simple_date(d))
         None => Some(self.formatted_value())
       }
-    Cancelled => Some(self.formatted_value())
+    Cancelled =>
+      match self.try_current_valid_date() {
+        Some(d) => Some(self.format_simple_date(d))
+        None => None
+      }
     _ => None
   }
   {

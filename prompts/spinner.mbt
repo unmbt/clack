@@ -6,9 +6,13 @@ pub(all) enum SpinnerIndicator {
 }
 
 ///|
+const ACCESSIBLE_HEARTBEAT_MS : Int32 = 30000
+
+///|
 /// Async spinner with 1:1 Clack frames (`◒ ◐ ◓ ◑`), dynamic width reflow
 /// (absorbing upstream #645), keyboard input suppression in TTY mode,
-/// accessible mode support, and static single-line degradation in non-TTY / CI.
+/// accessible mode support (with 30s heartbeat in `with_spinner`),
+/// and CI message-change logging.
 pub struct Spinner {
   priv session : Session
   priv frames : Array[String]
@@ -16,8 +20,11 @@ pub struct Spinner {
   priv indicator : SpinnerIndicator
   priv style_frame : ((String) -> String)?
   priv on_cancel : (() -> Unit)?
+  priv cancel_message : String?
+  priv error_message : String?
   priv renderer : @core.InlineDiffRenderer
   priv mut current_message : String
+  priv mut prev_ci_message : String
   priv mut frame_index : Int32
   priv mut dot_step : Int32
   priv mut start_ms : Int64
@@ -61,6 +68,8 @@ pub fn Spinner::Spinner(
   show_timer~ : Bool = false,
   style_frame? : (String) -> String,
   on_cancel? : () -> Unit,
+  cancel_message? : String,
+  error_message? : String,
 ) -> Spinner {
   let s = resolve_session(session)
   let default_frames = if s.unicode {
@@ -84,8 +93,11 @@ pub fn Spinner::Spinner(
     indicator: resolved_indicator,
     style_frame,
     on_cancel,
+    cancel_message,
+    error_message,
     renderer: @core.InlineDiffRenderer(),
     current_message: "",
+    prev_ci_message: "",
     frame_index: 0,
     dot_step: 0,
     start_ms: 0L,
@@ -141,9 +153,26 @@ fn Spinner::format_active_lines(self : Spinner, cols : Int32) -> Array[String] {
 }
 
 ///|
+async fn Spinner::flush_ci_message(
+  self : Spinner,
+) -> Unit raise @term.TermError {
+  if self.session.is_ci() &&
+    !self.session.accessible &&
+    self.current_message != self.prev_ci_message {
+    self.prev_ci_message = self.current_message
+    let sym = self.format_frame(self.frames[0])
+    self.session.term.write_str(sym + "  " + self.current_message + "...\n")
+  }
+}
+
+///|
 /// Render one spinner animation frame using live `term.size()` width (absorbing upstream #645).
 pub async fn Spinner::tick(self : Spinner) -> Unit raise @term.TermError {
-  if !self.active || !self.is_animated() {
+  if !self.active {
+    return
+  }
+  if !self.is_animated() {
+    self.flush_ci_message()
     return
   }
   let (raw_cols, _) = self.session.term.size()
@@ -169,6 +198,7 @@ pub async fn Spinner::start(
   message : StringView,
 ) -> Unit raise @term.TermError {
   self.current_message = strip_trailing_dots(message.to_owned())
+  self.prev_ci_message = self.current_message
   self.frame_index = 0
   self.dot_step = 0
   self.start_ms = @async.now()
@@ -218,13 +248,24 @@ async fn Spinner::finish(
   code : Int32,
   message : StringView?,
   silent : Bool,
+  invoke_on_cancel~ : Bool = false,
 ) -> Unit nocancel {
   if !self.active {
     return
   }
+  if !silent &&
+    self.session.is_ci() &&
+    !self.session.accessible &&
+    self.current_message != self.prev_ci_message {
+    self.prev_ci_message = self.current_message
+    let sym = self.format_frame(self.frames[0])
+    self.session.term.write_final(sym + "  " + self.current_message + "...\n") catch {
+      _ => ()
+    }
+  }
   self.active = false
   self.cancelled = code == 1
-  if self.cancelled {
+  if self.cancelled && invoke_on_cancel {
     match self.on_cancel {
       Some(cb) => cb()
       None => ()
@@ -243,11 +284,19 @@ async fn Spinner::finish(
     }
     return
   }
+  let default_cancel = match self.cancel_message {
+    Some(cm) => cm
+    None => self.session.cancel_message
+  }
+  let default_error = match self.error_message {
+    Some(em) => em
+    None => self.session.error_message
+  }
   let fallback = if code == 1 {
-    self.session.cancel_message
+    default_cancel
   } else if code == 2 {
-    self.session.error_message
-  } else if self.session.accessible && self.current_message == "" {
+    default_error
+  } else if self.session.accessible {
     "Done"
   } else {
     self.current_message
@@ -318,7 +367,7 @@ pub async fn Spinner::cancel(
   self : Spinner,
   message? : StringView,
 ) -> Unit nocancel {
-  self.finish(1, message, false)
+  self.finish(1, message, false, invoke_on_cancel=false)
 }
 
 ///|
@@ -339,7 +388,9 @@ pub async fn Spinner::clear(self : Spinner) -> Unit nocancel {
 /// Structured-concurrency spinner wrapper:
 /// - In TTY mode: runs live animation + raw-mode keyboard blocking concurrently in a `TaskGroup`,
 ///   silently consuming stray keypresses and cancelling cleanly on `Ctrl+C` (`0x03`)
-/// - In non-TTY / CI / accessible mode: executes `task` directly with static start/end logs
+/// - In accessible mode: emits a 30s `"still working"` heartbeat while running
+/// - In CI mode: polls and prints updated `spinner.message(...)` lines
+/// - In non-TTY mode: executes `task` directly with static start/end logs
 pub async fn[T] with_spinner(
   message : StringView,
   task : async (Spinner) -> T,
@@ -361,6 +412,8 @@ pub async fn[T] with_spinner(
     interval_ms?,
     style_frame?,
     on_cancel?,
+    cancel_message?=cancel_message.map(fn(m) { m.to_owned() }),
+    error_message?=error_message.map(fn(m) { m.to_owned() }),
   )
   spin.start(message)
   let animated = spin.is_animated()
@@ -374,7 +427,7 @@ pub async fn[T] with_spinner(
   defer {
     if !completed_ok {
       if ctrl_c_cancelled || @async.is_being_cancelled() {
-        spin.cancel(message?=cancel_message)
+        spin.finish(1, cancel_message, false, invoke_on_cancel=true)
       } else {
         spin.fail(message?=error_message)
       }
@@ -410,6 +463,33 @@ pub async fn[T] with_spinner(
               }
             None => break
           }
+        }
+      })
+      let value = task(spin)
+      result_ref.val = Some(value)
+    })
+  } else if s.accessible {
+    @async.with_task_group(group => {
+      group.spawn_bg(no_wait=true, allow_failure=true, () => {
+        for ;; {
+          @async.sleep(ACCESSIBLE_HEARTBEAT_MS)
+          let hb = if spin.current_message == "" {
+            "still working\n"
+          } else {
+            "still working: \{spin.current_message}\n"
+          }
+          s.term.write_str(hb)
+        }
+      })
+      let value = task(spin)
+      result_ref.val = Some(value)
+    })
+  } else if s.is_ci() {
+    @async.with_task_group(group => {
+      group.spawn_bg(no_wait=true, allow_failure=true, () => {
+        for ;; {
+          @async.sleep(spin.interval_ms)
+          spin.tick()
         }
       })
       let value = task(spin)

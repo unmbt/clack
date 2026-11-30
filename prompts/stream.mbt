@@ -67,14 +67,14 @@ pub async fn StreamLog::write(
     }
     let seg = parts[i].to_owned()
     let seg_w = @ansi.display_width(seg)
-    if self.line_width + seg_w < cols {
+    let prefix_w = @ansi.display_width(self.prefix)
+    if self.line_width + seg_w < cols || self.line_width <= prefix_w {
       self.line_width += seg_w
       self.session.term.write_str(seg)
     } else {
       let trimmed = seg.trim_start().to_owned()
       self.session.term.write_str("\n" + self.prefix + trimmed)
-      self.line_width = @ansi.display_width(self.prefix) +
-        @ansi.display_width(trimmed)
+      self.line_width = prefix_w + @ansi.display_width(trimmed)
     }
   }
 }

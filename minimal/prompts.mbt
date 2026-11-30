@@ -154,10 +154,11 @@ pub async fn confirm(
 }
 
 ///|
-pub async fn[T] select(
+pub async fn[T : Eq] select(
   message : String,
   options : Array[@core.SelectOption[T]],
   initial_index~ : Int32 = 0,
+  initial_value? : T,
   max_items? : Int32,
   allow_back~ : Bool = false,
   session? : @prompts.Session,
@@ -166,6 +167,7 @@ pub async fn[T] select(
     message,
     options,
     initial_index~,
+    initial_value?,
     max_items?,
     allow_back~,
     session=resolve_minimal_session(session),
@@ -173,10 +175,11 @@ pub async fn[T] select(
 }
 
 ///|
-pub async fn[T] select_key(
+pub async fn[T : Eq] select_key(
   message : String,
   options : Array[@core.SelectKeyOption[T]],
   initial_index~ : Int32 = 0,
+  initial_value? : T,
   case_sensitive~ : Bool = false,
   allow_back~ : Bool = false,
   session? : @prompts.Session,
@@ -185,6 +188,7 @@ pub async fn[T] select_key(
     message,
     options,
     initial_index~,
+    initial_value?,
     case_sensitive~,
     allow_back~,
     session=resolve_minimal_session(session),
@@ -192,10 +196,12 @@ pub async fn[T] select_key(
 }
 
 ///|
-pub async fn[T] multiselect(
+pub async fn[T : Eq] multiselect(
   message : String,
   options : Array[@core.SelectOption[T]],
   initial_indices~ : Array[Int32] = [],
+  initial_values? : Array[T],
+  cursor_at? : T,
   required~ : Bool = true,
   max_items? : Int32,
   allow_back~ : Bool = false,
@@ -205,6 +211,8 @@ pub async fn[T] multiselect(
     message,
     options,
     initial_indices~,
+    initial_values?,
+    cursor_at?,
     required~,
     max_items?,
     allow_back~,
@@ -217,6 +225,7 @@ pub async fn[T : Eq] group_multiselect(
   message : String,
   groups : Array[@core.GroupOption[T]],
   initial_values~ : Array[T] = [],
+  cursor_at? : T,
   required~ : Bool = true,
   max_items? : Int32,
   allow_back~ : Bool = false,
@@ -226,6 +235,7 @@ pub async fn[T : Eq] group_multiselect(
     message,
     groups,
     initial_values~,
+    cursor_at?,
     required~,
     max_items?,
     allow_back~,
@@ -234,13 +244,15 @@ pub async fn[T : Eq] group_multiselect(
 }
 
 ///|
-pub async fn[T] autocomplete(
+pub async fn[T : Eq + Show] autocomplete(
   message : String,
   options : Array[@core.SelectOption[T]],
   placeholder? : String,
+  initial_value? : T,
   max_items? : Int32,
   filter? : (String, @core.SelectOption[T]) -> Bool,
   options_fn? : (String) -> Array[@core.SelectOption[T]],
+  value_to_string? : (T) -> String,
   validate? : (T) -> String?,
   validate_async? : async (T) -> String?,
   allow_back~ : Bool = false,
@@ -250,9 +262,11 @@ pub async fn[T] autocomplete(
     message,
     options,
     placeholder?,
+    initial_value?,
     max_items?,
     filter?,
     options_fn?,
+    value_to_string?,
     validate?,
     validate_async?,
     allow_back~,
@@ -261,15 +275,19 @@ pub async fn[T] autocomplete(
 }
 
 ///|
-pub async fn[T] autocomplete_multiselect(
+pub async fn[T : Eq + Show] autocomplete_multiselect(
   message : String,
   options : Array[@core.SelectOption[T]],
   initial_indices~ : Array[Int32] = [],
+  initial_values? : Array[T],
   placeholder? : String,
   required~ : Bool = false,
   max_items? : Int32,
   filter? : (String, @core.SelectOption[T]) -> Bool,
+  options_fn? : (String) -> Array[@core.SelectOption[T]],
+  value_to_string? : (T) -> String,
   validate? : (Array[T]) -> String?,
+  validate_async? : async (Array[T]) -> String?,
   allow_back~ : Bool = false,
   session? : @prompts.Session,
 ) -> @core.PromptOutcome[Array[T]] raise @term.TermError {
@@ -277,11 +295,15 @@ pub async fn[T] autocomplete_multiselect(
     message,
     options,
     initial_indices~,
+    initial_values?,
     placeholder?,
     required~,
     max_items?,
     filter?,
+    options_fn?,
+    value_to_string?,
     validate?,
+    validate_async?,
     allow_back~,
     session=resolve_minimal_session(session),
   )
@@ -322,6 +344,7 @@ pub async fn date(
   min_date? : @core.SimpleDate,
   max_date? : @core.SimpleDate,
   validate? : (@core.SimpleDate) -> String?,
+  validate_async? : async (@core.SimpleDate) -> String?,
   allow_back~ : Bool = false,
   session? : @prompts.Session,
 ) -> @core.PromptOutcome[@core.SimpleDate] raise @term.TermError {
@@ -334,6 +357,7 @@ pub async fn date(
     min_date?,
     max_date?,
     validate?,
+    validate_async?,
     allow_back~,
     session=resolve_minimal_session(session),
   )

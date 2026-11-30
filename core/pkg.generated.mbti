@@ -21,7 +21,7 @@ pub fn slice_viewport_lines(Array[String], Int32, Int32, Int32) -> Array[String]
 pub struct AutocompleteModel[T] {
   // private fields
 }
-pub fn[T] AutocompleteModel::AutocompleteModel(String, Array[SelectOption[T]], placeholder? : String, initial_user_input? : String, max_items? : Int32, complete_on_tab? : Bool, filter? : (String, SelectOption[T]) -> Bool, options_fn? : (String) -> Array[SelectOption[T]], validate? : (T) -> String?, with_guide? : Bool) -> Self[T]
+pub fn[T : Show] AutocompleteModel::AutocompleteModel(String, Array[SelectOption[T]], placeholder? : String, initial_user_input? : String, initial_index? : Int32, max_items? : Int32, complete_on_tab? : Bool, filter? : (String, SelectOption[T]) -> Bool, options_fn? : (String) -> Array[SelectOption[T]], value_to_string? : (T) -> String, empty_error? : String, validate? : (T) -> String?, with_guide? : Bool) -> Self[T]
 pub fn[T] AutocompleteModel::as_adapter(Self[T]) -> PromptAdapter[T]
 pub fn[T] AutocompleteModel::filtered_count(Self[T]) -> Int32
 pub fn[T] AutocompleteModel::focused_index(Self[T]) -> Int32?
@@ -34,11 +34,12 @@ pub fn[T] AutocompleteModel::view(Self[T]) -> FrameSpec
 pub struct AutocompleteMultiSelectModel[T] {
   // private fields
 }
-pub fn[T] AutocompleteMultiSelectModel::AutocompleteMultiSelectModel(String, Array[SelectOption[T]], initial_indices? : Array[Int32], placeholder? : String, required? : Bool, max_items? : Int32, filter? : (String, SelectOption[T]) -> Bool, validate? : (Array[T]) -> String?, with_guide? : Bool) -> Self[T]
+pub fn[T : Show] AutocompleteMultiSelectModel::AutocompleteMultiSelectModel(String, Array[SelectOption[T]], initial_indices? : Array[Int32], placeholder? : String, required? : Bool, max_items? : Int32, filter? : (String, SelectOption[T]) -> Bool, options_fn? : (String) -> Array[SelectOption[T]], value_to_string? : (T) -> String, validate? : (Array[T]) -> String?, with_guide? : Bool) -> Self[T]
 pub fn[T] AutocompleteMultiSelectModel::as_adapter(Self[T]) -> PromptAdapter[Array[T]]
 pub fn[T] AutocompleteMultiSelectModel::on_key(Self[T], KeyEvent, allow_back? : Bool) -> PromptOutcome[Array[T]]?
 pub fn[T] AutocompleteMultiSelectModel::query(Self[T]) -> String
 pub fn[T] AutocompleteMultiSelectModel::selected_indices(Self[T]) -> Array[Int32]
+pub fn[T] AutocompleteMultiSelectModel::set_phase(Self[T], PromptPhase) -> Unit
 pub fn[T] AutocompleteMultiSelectModel::view(Self[T]) -> FrameSpec
 
 #derive(Eq, @debug.Debug)
@@ -104,6 +105,7 @@ pub fn DateModel::DateModel(String, format? : DateFormat, separator? : String, i
 pub fn DateModel::as_adapter(Self) -> PromptAdapter[SimpleDate]
 pub fn DateModel::formatted_value(Self) -> String
 pub fn DateModel::on_key(Self, KeyEvent, allow_back? : Bool) -> PromptOutcome[SimpleDate]?
+pub fn DateModel::set_phase(Self, PromptPhase) -> Unit
 pub fn DateModel::view(Self) -> FrameSpec
 
 #derive(Eq, @debug.Debug)
@@ -126,10 +128,10 @@ pub(all) struct FrameSpec {
 pub struct GroupMultiSelectModel[T] {
   // private fields
 }
-pub fn[T] GroupMultiSelectModel::GroupMultiSelectModel(String, Array[GroupOption[T]], initial_indices? : Array[Int32], required? : Bool, max_items? : Int32, selectable_groups? : Bool, group_spacing? : Int32, show_instructions? : Bool, with_guide? : Bool) -> Self[T]
+pub fn[T] GroupMultiSelectModel::GroupMultiSelectModel(String, Array[GroupOption[T]], initial_indices? : Array[Int32], initial_cursor? : Int32, required? : Bool, max_items? : Int32, selectable_groups? : Bool, group_spacing? : Int32, show_instructions? : Bool, with_guide? : Bool) -> Self[T]
 pub fn[T] GroupMultiSelectModel::as_adapter(Self[T]) -> PromptAdapter[Array[T]]
 pub fn[T] GroupMultiSelectModel::cursor(Self[T]) -> Int32
-pub fn[T : Eq] GroupMultiSelectModel::from_initial_values(String, Array[GroupOption[T]], initial_values? : Array[T], required? : Bool, max_items? : Int32, selectable_groups? : Bool, group_spacing? : Int32, show_instructions? : Bool, with_guide? : Bool) -> Self[T]
+pub fn[T : Eq] GroupMultiSelectModel::from_initial_values(String, Array[GroupOption[T]], initial_values? : Array[T], cursor_at? : T, required? : Bool, max_items? : Int32, selectable_groups? : Bool, group_spacing? : Int32, show_instructions? : Bool, with_guide? : Bool) -> Self[T]
 pub fn[T] GroupMultiSelectModel::on_key(Self[T], KeyEvent, allow_back? : Bool) -> PromptOutcome[Array[T]]?
 pub fn[T] GroupMultiSelectModel::selected_indices(Self[T]) -> Array[Int32]
 pub fn[T] GroupMultiSelectModel::view(Self[T]) -> FrameSpec
@@ -228,7 +230,7 @@ pub fn MultiLineModel::view(Self) -> FrameSpec
 pub struct MultiSelectModel[T] {
   // private fields
 }
-pub fn[T] MultiSelectModel::MultiSelectModel(String, Array[SelectOption[T]], initial_indices? : Array[Int32], required? : Bool, max_items? : Int32, show_instructions? : Bool, with_guide? : Bool) -> Self[T]
+pub fn[T] MultiSelectModel::MultiSelectModel(String, Array[SelectOption[T]], initial_indices? : Array[Int32], initial_cursor? : Int32, required? : Bool, max_items? : Int32, show_instructions? : Bool, with_guide? : Bool) -> Self[T]
 pub fn[T] MultiSelectModel::as_adapter(Self[T]) -> PromptAdapter[Array[T]]
 pub fn[T] MultiSelectModel::cursor(Self[T]) -> Int32
 pub fn[T] MultiSelectModel::on_key(Self[T], KeyEvent, allow_back? : Bool) -> PromptOutcome[Array[T]]?

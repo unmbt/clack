@@ -433,16 +433,30 @@ pub async fn confirm(
 }
 
 ///|
-pub async fn[T] select(
+pub async fn[T : Eq] select(
   message : String,
   options : Array[@core.SelectOption[T]],
   initial_index~ : Int32 = 0,
+  initial_value? : T,
   max_items? : Int32,
   show_instructions~ : Bool = true,
   allow_back~ : Bool = false,
   session? : Session,
 ) -> @core.PromptOutcome[T] raise @term.TermError {
   let s = resolve_session(session)
+  let resolved_index : Int32 = match initial_value {
+    Some(target) => {
+      let mut found = initial_index
+      for i in 0..<options.length() {
+        if options[i].value == target {
+          found = i
+          break
+        }
+      }
+      found
+    }
+    None => initial_index
+  }
   if !s.is_interactive() {
     match s.non_interactive {
       Fail =>
@@ -456,8 +470,8 @@ pub async fn[T] select(
             "No selectable options for select prompt: \{message}",
           )
         }
-        let start = if initial_index >= 0 && initial_index < len {
-          initial_index
+        let start = if resolved_index >= 0 && resolved_index < len {
+          resolved_index
         } else {
           0
         }
@@ -476,7 +490,7 @@ pub async fn[T] select(
   let model = @core.SelectModel(
     message,
     options,
-    initial_index~,
+    initial_index=resolved_index,
     max_items?,
     show_instructions~,
     with_guide=s.with_guide,
@@ -486,15 +500,29 @@ pub async fn[T] select(
 
 ///|
 /// Single-key instant selection prompt (1:1 upstream `@clack/prompts` `selectKey`).
-pub async fn[T] select_key(
+pub async fn[T : Eq] select_key(
   message : String,
   options : Array[@core.SelectKeyOption[T]],
   initial_index~ : Int32 = 0,
+  initial_value? : T,
   case_sensitive~ : Bool = false,
   allow_back~ : Bool = false,
   session? : Session,
 ) -> @core.PromptOutcome[T] raise @term.TermError {
   let s = resolve_session(session)
+  let resolved_index : Int32 = match initial_value {
+    Some(target) => {
+      let mut found = initial_index
+      for i in 0..<options.length() {
+        if options[i].value == target {
+          found = i
+          break
+        }
+      }
+      found
+    }
+    None => initial_index
+  }
   if !s.is_interactive() {
     match s.non_interactive {
       Fail =>
@@ -508,8 +536,8 @@ pub async fn[T] select_key(
             "No selectable options for select_key prompt: \{message}",
           )
         }
-        let start = if initial_index >= 0 && initial_index < len {
-          initial_index
+        let start = if resolved_index >= 0 && resolved_index < len {
+          resolved_index
         } else {
           0
         }
@@ -528,7 +556,7 @@ pub async fn[T] select_key(
   let model = @core.SelectKeyModel(
     message,
     options,
-    initial_index~,
+    initial_index=resolved_index,
     case_sensitive~,
     with_guide=s.with_guide,
   )
@@ -536,10 +564,12 @@ pub async fn[T] select_key(
 }
 
 ///|
-pub async fn[T] multiselect(
+pub async fn[T : Eq] multiselect(
   message : String,
   options : Array[@core.SelectOption[T]],
   initial_indices~ : Array[Int32] = [],
+  initial_values? : Array[T],
+  cursor_at? : T,
   required~ : Bool = true,
   max_items? : Int32,
   show_instructions~ : Bool = true,
@@ -547,6 +577,31 @@ pub async fn[T] multiselect(
   session? : Session,
 ) -> @core.PromptOutcome[Array[T]] raise @term.TermError {
   let s = resolve_session(session)
+  let resolved_indices : Array[Int32] = match initial_values {
+    Some(vals) => {
+      let out : Array[Int32] = []
+      for i in 0..<options.length() {
+        if vals.contains(options[i].value) {
+          out.push(i)
+        }
+      }
+      out
+    }
+    None => initial_indices
+  }
+  let resolved_cursor : Int32 = match cursor_at {
+    Some(target) => {
+      let mut found : Int32 = 0
+      for i in 0..<options.length() {
+        if options[i].value == target {
+          found = i
+          break
+        }
+      }
+      found
+    }
+    None => 0
+  }
   if !s.is_interactive() {
     match s.non_interactive {
       Fail =>
@@ -555,7 +610,7 @@ pub async fn[T] multiselect(
         )
       UseDefaults => {
         let chosen : Array[T] = []
-        for idx in initial_indices {
+        for idx in resolved_indices {
           if idx >= 0 && idx < options.length() && !options[idx].disabled {
             chosen.push(options[idx].value)
           }
@@ -572,7 +627,8 @@ pub async fn[T] multiselect(
   let model = @core.MultiSelectModel(
     message,
     options,
-    initial_indices~,
+    initial_indices=resolved_indices,
+    initial_cursor=resolved_cursor,
     required~,
     max_items?,
     show_instructions~,
@@ -586,6 +642,7 @@ pub async fn[T : Eq] group_multiselect(
   message : String,
   groups : Array[@core.GroupOption[T]],
   initial_values~ : Array[T] = [],
+  cursor_at? : T,
   required~ : Bool = true,
   max_items? : Int32,
   selectable_groups~ : Bool = true,
@@ -623,6 +680,7 @@ pub async fn[T : Eq] group_multiselect(
     message,
     groups,
     initial_values~,
+    cursor_at?,
     required~,
     max_items?,
     selectable_groups~,
@@ -634,21 +692,41 @@ pub async fn[T : Eq] group_multiselect(
 }
 
 ///|
-pub async fn[T] autocomplete(
+pub async fn[T : Eq + Show] autocomplete(
   message : String,
   options : Array[@core.SelectOption[T]],
   placeholder? : String,
   initial_user_input~ : String = "",
+  initial_value? : T,
   max_items? : Int32,
   complete_on_tab~ : Bool = false,
   filter? : (String, @core.SelectOption[T]) -> Bool,
   options_fn? : (String) -> Array[@core.SelectOption[T]],
+  value_to_string? : (T) -> String,
+  empty_error~ : String = "No matching option selected",
   validate? : (T) -> String?,
   validate_async? : async (T) -> String?,
   allow_back~ : Bool = false,
   session? : Session,
 ) -> @core.PromptOutcome[T] raise @term.TermError {
   let s = resolve_session(session)
+  let base_options = match options_fn {
+    Some(provider) => provider(initial_user_input)
+    None => options
+  }
+  let initial_index : Int32? = match initial_value {
+    Some(target) => {
+      let mut found : Int32? = None
+      for i in 0..<base_options.length() {
+        if base_options[i].value == target {
+          found = Some(i)
+          break
+        }
+      }
+      found
+    }
+    None => None
+  }
   if !s.is_interactive() {
     match s.non_interactive {
       Fail =>
@@ -656,24 +734,23 @@ pub async fn[T] autocomplete(
           "Interactive terminal required for autocomplete prompt: \{message}",
         )
       UseDefaults => {
-        let effective_options = match options_fn {
-          Some(provider) => provider(initial_user_input)
-          None => options
-        }
         let model = @core.AutocompleteModel(
           message,
-          effective_options,
+          base_options,
           placeholder?,
           initial_user_input~,
+          initial_index?,
           max_items?,
           complete_on_tab~,
           filter?,
+          value_to_string?,
+          empty_error~,
           validate?,
           with_guide=s.with_guide,
         )
         match model.focused_index() {
           Some(idx) => {
-            let val = effective_options[idx].value
+            let val = base_options[idx].value
             match validate {
               Some(vfn) =>
                 match vfn(val) {
@@ -711,10 +788,13 @@ pub async fn[T] autocomplete(
     options,
     placeholder?,
     initial_user_input~,
+    initial_index?,
     max_items?,
     complete_on_tab~,
     filter?,
     options_fn?,
+    value_to_string?,
+    empty_error~,
     validate?,
     with_guide=s.with_guide,
   )
@@ -729,19 +809,39 @@ pub async fn[T] autocomplete(
 
 ///|
 /// Searchable multi-select prompt (1:1 upstream `@clack/prompts` `autocompleteMultiselect`).
-pub async fn[T] autocomplete_multiselect(
+pub async fn[T : Eq + Show] autocomplete_multiselect(
   message : String,
   options : Array[@core.SelectOption[T]],
   initial_indices~ : Array[Int32] = [],
+  initial_values? : Array[T],
   placeholder? : String,
   required~ : Bool = false,
   max_items? : Int32,
   filter? : (String, @core.SelectOption[T]) -> Bool,
+  options_fn? : (String) -> Array[@core.SelectOption[T]],
+  value_to_string? : (T) -> String,
   validate? : (Array[T]) -> String?,
+  validate_async? : async (Array[T]) -> String?,
   allow_back~ : Bool = false,
   session? : Session,
 ) -> @core.PromptOutcome[Array[T]] raise @term.TermError {
   let s = resolve_session(session)
+  let base_options = match options_fn {
+    Some(provider) => provider("")
+    None => options
+  }
+  let resolved_indices : Array[Int32] = match initial_values {
+    Some(vals) => {
+      let out : Array[Int32] = []
+      for i in 0..<base_options.length() {
+        if vals.contains(base_options[i].value) {
+          out.push(i)
+        }
+      }
+      out
+    }
+    None => initial_indices
+  }
   if !s.is_interactive() {
     match s.non_interactive {
       Fail =>
@@ -750,9 +850,11 @@ pub async fn[T] autocomplete_multiselect(
         )
       UseDefaults => {
         let chosen : Array[T] = []
-        for idx in initial_indices {
-          if idx >= 0 && idx < options.length() && !options[idx].disabled {
-            chosen.push(options[idx].value)
+        for idx in resolved_indices {
+          if idx >= 0 &&
+            idx < base_options.length() &&
+            !base_options[idx].disabled {
+            chosen.push(base_options[idx].value)
           }
         }
         if required && chosen.is_empty() {
@@ -771,6 +873,17 @@ pub async fn[T] autocomplete_multiselect(
             }
           None => ()
         }
+        match validate_async {
+          Some(vfn) =>
+            match run_async_validator(vfn, chosen) {
+              Some(err) =>
+                raise NotInteractive(
+                  "Default value failed validation for '\{message}': \{err}",
+                )
+              None => ()
+            }
+          None => ()
+        }
         return Submitted(chosen)
       }
     }
@@ -778,15 +891,23 @@ pub async fn[T] autocomplete_multiselect(
   let model = @core.AutocompleteMultiSelectModel(
     message,
     options,
-    initial_indices~,
+    initial_indices=resolved_indices,
     placeholder?,
     required~,
     max_items?,
     filter?,
+    options_fn?,
+    value_to_string?,
     validate?,
     with_guide=s.with_guide,
   )
-  run_prompt(model.as_adapter(), allow_back~, session=s)
+  run_prompt_core(
+    model.as_adapter(),
+    allow_back~,
+    set_phase=fn(p) { model.set_phase(p) },
+    validate_async?,
+    session=s,
+  )
 }
 
 ///|
@@ -878,6 +999,7 @@ pub async fn date(
   min_date? : @core.SimpleDate,
   max_date? : @core.SimpleDate,
   validate? : (@core.SimpleDate) -> String?,
+  validate_async? : async (@core.SimpleDate) -> String?,
   allow_back~ : Bool = false,
   session? : Session,
 ) -> @core.PromptOutcome[@core.SimpleDate] raise @term.TermError {
@@ -920,6 +1042,17 @@ pub async fn date(
                 }
               None => ()
             }
+            match validate_async {
+              Some(vfn) =>
+                match run_async_validator(vfn, d) {
+                  Some(err) =>
+                    raise NotInteractive(
+                      "Default value failed validation for '\{message}': \{err}",
+                    )
+                  None => ()
+                }
+              None => ()
+            }
             return Submitted(d)
           }
           None =>
@@ -941,5 +1074,11 @@ pub async fn date(
     validate?,
     with_guide=s.with_guide,
   )
-  run_prompt(model.as_adapter(), allow_back~, session=s)
+  run_prompt_core(
+    model.as_adapter(),
+    allow_back~,
+    set_phase=fn(p) { model.set_phase(p) },
+    validate_async?,
+    session=s,
+  )
 }

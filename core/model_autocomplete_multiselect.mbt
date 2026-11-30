@@ -3,8 +3,9 @@
 /// (1:1 upstream `@clack/prompts` `autocompleteMultiselect`).
 pub struct AutocompleteMultiSelectModel[T] {
   priv message : String
-  priv options : Array[SelectOption[T]]
-  priv selected : Array[Bool]
+  priv mut options : Array[SelectOption[T]]
+  priv options_fn : ((String) -> Array[SelectOption[T]])?
+  priv mut selected : Array[Bool]
   priv placeholder : String?
   priv mut query_chars : Array[Char]
   priv mut query_cursor : Int32
@@ -13,6 +14,7 @@ pub struct AutocompleteMultiSelectModel[T] {
   priv mut is_navigating : Bool
   priv required : Bool
   priv max_items : Int32?
+  priv has_custom_filter : Bool
   priv filter : (String, SelectOption[T]) -> Bool
   priv validate : ((Array[T]) -> String?)?
   priv mut phase : PromptPhase
@@ -29,10 +31,37 @@ fn[T] AutocompleteMultiSelectModel::recompute_filter(
   } else {
     None
   }
+  let prev_label : String? = match prev_opt_idx {
+    Some(idx) if idx >= 0 && idx < self.options.length() =>
+      Some(self.options[idx].label)
+    _ => None
+  }
   let q = self.query()
+  match self.options_fn {
+    Some(provider) => {
+      let prev_selected_labels : Array[String] = []
+      for i in 0..<self.options.length() {
+        if i < self.selected.length() && self.selected[i] {
+          prev_selected_labels.push(self.options[i].label)
+        }
+      }
+      let next_opts = provider(q)
+      let next_sel = Array::make(next_opts.length(), false)
+      for i in 0..<next_opts.length() {
+        if !next_opts[i].disabled &&
+          prev_selected_labels.contains(next_opts[i].label) {
+          next_sel[i] = true
+        }
+      }
+      self.options = next_opts
+      self.selected = next_sel
+    }
+    None => ()
+  }
   let next_filtered : Array[Int32] = []
   for i in 0..<self.options.length() {
-    if (self.filter)(q, self.options[i]) {
+    if (self.options_fn is Some(_) && !self.has_custom_filter) ||
+      (self.filter)(q, self.options[i]) {
       next_filtered.push(i)
     }
   }
@@ -41,15 +70,30 @@ fn[T] AutocompleteMultiSelectModel::recompute_filter(
     self.list_cursor = 0
     return
   }
-  match prev_opt_idx {
-    Some(prev) =>
-      for j in 0..<self.filtered.length() {
-        if self.filtered[j] == prev && !self.options[prev].disabled {
-          self.list_cursor = j
-          return
-        }
+  match self.options_fn {
+    None =>
+      match prev_opt_idx {
+        Some(prev) =>
+          for j in 0..<self.filtered.length() {
+            if self.filtered[j] == prev && !self.options[prev].disabled {
+              self.list_cursor = j
+              return
+            }
+          }
+        None => ()
       }
-    None => ()
+    Some(_) =>
+      match prev_label {
+        Some(lbl) =>
+          for j in 0..<self.filtered.length() {
+            let opt = self.options[self.filtered[j]]
+            if opt.label == lbl && !opt.disabled {
+              self.list_cursor = j
+              return
+            }
+          }
+        None => ()
+      }
   }
   for j in 0..<self.filtered.length() {
     if !self.options[self.filtered[j]].disabled {
@@ -80,7 +124,7 @@ fn[T] AutocompleteMultiSelectModel::move_list_cursor(
 }
 
 ///|
-pub fn[T] AutocompleteMultiSelectModel::AutocompleteMultiSelectModel(
+pub fn[T : Show] AutocompleteMultiSelectModel::AutocompleteMultiSelectModel(
   message : String,
   options : Array[SelectOption[T]],
   initial_indices~ : Array[Int32] = [],
@@ -88,22 +132,36 @@ pub fn[T] AutocompleteMultiSelectModel::AutocompleteMultiSelectModel(
   required~ : Bool = false,
   max_items? : Int32,
   filter? : (String, SelectOption[T]) -> Bool,
+  options_fn? : (String) -> Array[SelectOption[T]],
+  value_to_string? : (T) -> String,
   validate? : (Array[T]) -> String?,
   with_guide~ : Bool = true,
 ) -> AutocompleteMultiSelectModel[T] {
-  let selected = Array::make(options.length(), false)
+  let base_options = match options_fn {
+    Some(provider) => provider("")
+    None => options
+  }
+  let selected = Array::make(base_options.length(), false)
+  let mut last_initial_idx : Int32? = None
   for idx in initial_indices {
-    if idx >= 0 && idx < options.length() && !options[idx].disabled {
+    if idx >= 0 && idx < base_options.length() && !base_options[idx].disabled {
       selected[idx] = true
+      last_initial_idx = Some(idx)
     }
+  }
+  let has_custom_filter = filter is Some(_)
+  let resolved_v2s : ((T) -> String)? = match value_to_string {
+    Some(f) => Some(f)
+    None => Some(fn(v) { v.to_string() })
   }
   let filter_fn = match filter {
     Some(f) => f
-    None => default_autocomplete_filter
+    None => fn(q, opt) { default_autocomplete_filter(q, opt, resolved_v2s) }
   }
   let model : AutocompleteMultiSelectModel[T] = {
     message,
-    options,
+    options: base_options,
+    options_fn,
     selected,
     placeholder,
     query_chars: [],
@@ -113,13 +171,33 @@ pub fn[T] AutocompleteMultiSelectModel::AutocompleteMultiSelectModel(
     is_navigating: false,
     required,
     max_items,
+    has_custom_filter,
     filter: filter_fn,
     validate,
     phase: Initial,
     with_guide,
   }
   model.recompute_filter()
+  match last_initial_idx {
+    Some(target_idx) =>
+      for j in 0..<model.filtered.length() {
+        if model.filtered[j] == target_idx &&
+          !model.options[target_idx].disabled {
+          model.list_cursor = j
+          break
+        }
+      }
+    None => ()
+  }
   model
+}
+
+///|
+pub fn[T] AutocompleteMultiSelectModel::set_phase(
+  self : AutocompleteMultiSelectModel[T],
+  phase : PromptPhase,
+) -> Unit {
+  self.phase = phase
 }
 
 ///|
@@ -187,7 +265,35 @@ pub fn[T] AutocompleteMultiSelectModel::on_key(
       self.move_list_cursor(1)
       self.is_navigating = true
     }
-    Tab => self.toggle_focused()
+    Tab => {
+      // 1:1 upstream: fill placeholder on empty query if it matches >= 1 enabled option
+      if self.query_chars.is_empty() {
+        match self.placeholder {
+          Some(ph) if ph != "" => {
+            let candidates = match self.options_fn {
+              Some(provider) => provider(ph)
+              None => self.options
+            }
+            let matches_any = candidates.any(opt => {
+              !opt.disabled &&
+              (
+                (self.options_fn is Some(_) && !self.has_custom_filter) ||
+                (self.filter)(ph, opt)
+              )
+            })
+            if matches_any {
+              self.query_chars = ph.to_array()
+              self.query_cursor = self.query_chars.length()
+              self.recompute_filter()
+              self.is_navigating = false
+              return None
+            }
+          }
+          _ => ()
+        }
+      }
+      self.toggle_focused()
+    }
     Space =>
       if self.is_navigating {
         self.toggle_focused()

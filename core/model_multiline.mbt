@@ -39,6 +39,7 @@ pub struct MultiLineModel {
   priv mut chars : Array[Char]
   priv mut cursor : Int32
   priv mut submit_focused : Bool
+  priv mut last_key_was_return : Bool
   priv validate : ((String) -> String?)?
   priv mut phase : PromptPhase
   priv with_guide : Bool
@@ -64,6 +65,7 @@ pub fn MultiLineModel::MultiLineModel(
     chars,
     cursor: chars.length(),
     submit_focused: false,
+    last_key_was_return: false,
     validate,
     phase: Initial,
     with_guide,
@@ -194,38 +196,41 @@ pub fn MultiLineModel::on_key(
     self.phase = Active
   }
   match event.code {
-    Tab =>
+    Tab => {
+      self.last_key_was_return = false
       if self.show_submit {
         self.submit_focused = !self.submit_focused
-      } else if self.chars.is_empty() {
-        let fill = match self.placeholder {
-          Some(ph) if ph != "" => Some(ph)
-          _ => self.default_value
-        }
-        match fill {
-          Some(s) if s != "" => {
-            self.chars = s.to_array()
-            self.cursor = self.chars.length()
-          }
-          _ => ()
-        }
+      } else {
+        let (next_chars, next_cur) = insert_chars_at(self.chars, self.cursor, [
+          '\t',
+        ])
+        self.chars = next_chars
+        self.cursor = next_cur
       }
+    }
     Enter => {
-      if self.show_submit && self.submit_focused {
-        return self.try_submit(self.value())
+      if self.show_submit {
+        self.last_key_was_return = false
+        if self.submit_focused {
+          return self.try_submit(self.value())
+        }
+        let (next_chars, next_cur) = insert_chars_at(self.chars, self.cursor, [
+          '\n',
+        ])
+        self.chars = next_chars
+        self.cursor = next_cur
+        return None
       }
-      // Double-Enter submits when show_submit == false
-      if !self.show_submit &&
-        self.cursor == self.chars.length() &&
-        self.cursor > 0 &&
-        self.chars[self.cursor - 1] == '\n' {
-        let trimmed = String::from_array(
-          self.chars[:self.cursor - 1].to_owned(),
-        )
+      // 1:1 upstream: requires two consecutive Enters at end of buffer to submit
+      let was_return = self.last_key_was_return
+      self.last_key_was_return = true
+      if was_return && self.cursor == self.chars.length() {
+        let trimmed = if self.cursor > 0 && self.chars[self.cursor - 1] == '\n' {
+          String::from_array(self.chars[:self.cursor - 1].to_owned())
+        } else {
+          self.value()
+        }
         return self.try_submit(trimmed)
-      }
-      if !self.show_submit && self.chars.is_empty() {
-        return self.try_submit("")
       }
       self.submit_focused = false
       let (next_chars, next_cur) = insert_chars_at(self.chars, self.cursor, [
@@ -235,18 +240,21 @@ pub fn MultiLineModel::on_key(
       self.cursor = next_cur
     }
     Left => {
+      self.last_key_was_return = false
       self.submit_focused = false
       if self.cursor > 0 {
         self.cursor -= 1
       }
     }
     Right => {
+      self.last_key_was_return = false
       self.submit_focused = false
       if self.cursor < self.chars.length() {
         self.cursor += 1
       }
     }
     Up => {
+      self.last_key_was_return = false
       self.submit_focused = false
       let (_, cl, cc) = split_lines_and_cursor(self.chars, self.cursor)
       if cl > 0 {
@@ -254,6 +262,7 @@ pub fn MultiLineModel::on_key(
       }
     }
     Down => {
+      self.last_key_was_return = false
       self.submit_focused = false
       let (lines, cl, cc) = split_lines_and_cursor(self.chars, self.cursor)
       if cl + 1 < lines.length() {
@@ -261,17 +270,20 @@ pub fn MultiLineModel::on_key(
       }
     }
     Home => {
+      self.last_key_was_return = false
       self.submit_focused = false
       let (_, cl, _) = split_lines_and_cursor(self.chars, self.cursor)
       self.cursor = line_col_to_index(self.chars, cl, 0)
     }
     End => {
+      self.last_key_was_return = false
       self.submit_focused = false
       let (lines, cl, _) = split_lines_and_cursor(self.chars, self.cursor)
       let line_len = lines[cl].to_array().length()
       self.cursor = line_col_to_index(self.chars, cl, line_len)
     }
     Backspace => {
+      self.last_key_was_return = false
       self.submit_focused = false
       if self.cursor > 0 {
         self.chars = delete_char_at(self.chars, self.cursor - 1)
@@ -279,12 +291,14 @@ pub fn MultiLineModel::on_key(
       }
     }
     Delete => {
+      self.last_key_was_return = false
       self.submit_focused = false
       if self.cursor < self.chars.length() {
         self.chars = delete_char_at(self.chars, self.cursor)
       }
     }
     Space => {
+      self.last_key_was_return = false
       self.submit_focused = false
       let (next_chars, next_cur) = insert_chars_at(self.chars, self.cursor, [
         ' ',
@@ -294,6 +308,7 @@ pub fn MultiLineModel::on_key(
     }
     Char(ch) if !event.ctrl && !event.alt =>
       if ch >= ' ' {
+        self.last_key_was_return = false
         self.submit_focused = false
         let (next_chars, next_cur) = insert_chars_at(self.chars, self.cursor, [
           ch,
@@ -302,6 +317,7 @@ pub fn MultiLineModel::on_key(
         self.cursor = next_cur
       }
     Paste(raw) => {
+      self.last_key_was_return = false
       self.submit_focused = false
       let cleaned = sanitize_paste_multiline(raw).to_array()
       if !cleaned.is_empty() {

@@ -128,7 +128,7 @@ async test "prompts: Spinner resize reflow (upstream #645), non-TTY fallback, an
   prog.advance(delta=2)
   prog.message("Almost done")
   prog.stop(message="Uploaded")
-  inspect(vt_ci.all_output().contains("100% Uploaded"), content="true")
+  inspect(vt_ci.all_output().contains("◇  Uploaded"), content="true")
 }
 
 ///|
@@ -295,7 +295,7 @@ async test "prompts: Spinner::clear and Progress::cancel/clear + accessible mode
   prog.clear()
   let out = vt.all_output()
   inspect(out.contains("Working"), content="true")
-  inspect(out.contains("■  "), content="true")
+  inspect(out.contains("■  "), content="false")
   inspect(out.contains("Aborted"), content="true")
 }
 
@@ -573,5 +573,73 @@ async test "prompts P0 regressions: path_with default root & batched keys, note 
   let bar = @prompts.Progress(total=10, session=s_prog)
   bar.start(message="Working")
   bar.fail()
-  inspect(vt_prog.all_output().contains("CUSTOM_ERR"), content="true")
+  inspect(vt_prog.all_output().contains("▲  CUSTOM_ERR"), content="true")
+}
+
+///|
+async test "prompts P1 regressions: value-based options, Spinner CI/on_cancel, Progress accessible, path empty error, TaskLog limit=0/spacing" {
+  // Value-based initial_value / initial_values / cursor_at
+  let vt_sel = @term.VirtualTerminal([b"\r"])
+  let s_sel = @prompts.Session(term=vt_sel, color_level=None)
+  let sel_res = @prompts.select(
+    "Pick",
+    [@core.SelectOption("a", "A"), @core.SelectOption("b", "B")],
+    initial_value="b",
+    session=s_sel,
+  )
+  debug_inspect(sel_res, content="Submitted(\"b\")")
+
+  let vt_ms = @term.VirtualTerminal([b" ", b"\r"])
+  let s_ms = @prompts.Session(term=vt_ms, color_level=None)
+  let ms_res = @prompts.multiselect(
+    "Pick multi",
+    [
+      @core.SelectOption("a", "A"),
+      @core.SelectOption("b", "B"),
+      @core.SelectOption("c", "C"),
+    ],
+    initial_values=["a"],
+    cursor_at="c",
+    session=s_ms,
+  )
+  debug_inspect(ms_res, content="Submitted([\"a\", \"c\"])")
+
+  // Spinner manual cancel() does not invoke on_cancel; CI mode flushes updated messages
+  let mut on_cancel_hits : Int32 = 0
+  let vt_sp = @term.VirtualTerminal([], tty=false, env={ "CI": "true" })
+  let s_sp = @prompts.Session(term=vt_sp, color_level=None)
+  let sp = @prompts.Spinner(session=s_sp, on_cancel=fn() { on_cancel_hits += 1 })
+  sp.start("Step 1")
+  sp.message("Step 2")
+  sp.cancel(message="Done cancel")
+  inspect(on_cancel_hits, content="0")
+  inspect(vt_sp.all_output().contains("Step 2"), content="true")
+
+  // Path empty match renders "Please select a path"
+  let vt_p = @term.VirtualTerminal([b"\r", b"\x03"], tty=true)
+  let s_p = @prompts.Session(term=vt_p, color_level=None)
+  ignore(
+    @prompts.path_with(
+      "Pick path",
+      root="/empty",
+      exists=fn(_) { false },
+      is_dir=fn(_) { false },
+      list_dir=fn(_) { [] },
+      session=s_p,
+    ),
+  )
+  inspect(vt_p.all_output().contains("Please select a path"), content="true")
+
+  // TaskLog limit=0 discards buffered lines and show_log=true inserts spacing between groups
+  let vt_tl = @term.VirtualTerminal([], tty=false)
+  let s_tl = @prompts.Session(term=vt_tl, color_level=None)
+  let tl = @prompts.TaskLog(title="Build", limit=0, spacing=1, session=s_tl)
+  tl.message("discarded-line")
+  let g1 = tl.group("Group A")
+  g1.message("a-1")
+  g1.success("Group A done")
+  tl.success("All built", show_log=true)
+  let tl_out = vt_tl.all_output()
+  inspect(tl_out.contains("discarded-line"), content="false")
+  inspect(tl_out.contains("◆  All built\n│\n│  Group A"), content="true")
 }

@@ -217,6 +217,18 @@ fn ClackTheme::format_instruction_footer(
 }
 
 ///|
+fn style_multiline(text : String, style_fn : (String) -> String) -> String {
+  if !text.contains("\n") {
+    return style_fn(text)
+  }
+  let out : Array[String] = []
+  for part in text.split("\n") {
+    out.push(style_fn(part.to_owned()))
+  }
+  out.join("\n")
+}
+
+///|
 fn ClackTheme::style_select_item(
   self : ClackTheme,
   row : OptionRowView,
@@ -228,13 +240,18 @@ fn ClackTheme::style_select_item(
   }
   if row.is_disabled {
     let radio = styler.gray(self.s_radio_inactive())
-    return radio + " " + styler.gray(row.label) + hint_str
+    return radio +
+      " " +
+      style_multiline(row.label, fn(s) { styler.gray(s) }) +
+      hint_str
   }
   if row.is_cursor {
     let radio = styler.green(self.s_radio_active())
     return radio + " " + row.label + hint_str
   }
-  styler.dim(self.s_radio_inactive()) + " " + styler.dim(row.label)
+  styler.dim(self.s_radio_inactive()) +
+  " " +
+  style_multiline(row.label, fn(s) { styler.dim(s) })
 }
 
 ///|
@@ -249,7 +266,10 @@ fn ClackTheme::style_multi_item(
   }
   if row.is_disabled {
     let box = styler.gray(self.s_checkbox_inactive())
-    return box + " " + styler.strikethrough(styler.gray(row.label)) + hint_str
+    return box +
+      " " +
+      style_multiline(row.label, fn(s) { styler.strikethrough(styler.gray(s)) }) +
+      hint_str
   }
   if row.is_cursor && row.is_selected {
     return styler.green(self.s_checkbox_selected()) + " " + row.label + hint_str
@@ -257,13 +277,47 @@ fn ClackTheme::style_multi_item(
   if row.is_selected {
     return styler.green(self.s_checkbox_selected()) +
       " " +
-      styler.dim(row.label) +
+      style_multiline(row.label, fn(s) { styler.dim(s) }) +
       hint_str
   }
   if row.is_cursor {
     return styler.cyan(self.s_checkbox_active()) + " " + row.label + hint_str
   }
-  styler.dim(self.s_checkbox_inactive()) + " " + styler.dim(row.label)
+  styler.dim(self.s_checkbox_inactive()) +
+  " " +
+  style_multiline(row.label, fn(s) { styler.dim(s) })
+}
+
+///|
+fn ClackTheme::style_autocomplete_multi_item(
+  self : ClackTheme,
+  row : OptionRowView,
+  styler : @ansi.Styler,
+) -> String {
+  let hint_str = match row.hint {
+    Some(h) if h != "" => " " + styler.dim("(\{h})")
+    _ => ""
+  }
+  if row.is_disabled {
+    let box = styler.gray(self.s_checkbox_inactive())
+    return box +
+      " " +
+      style_multiline(row.label, fn(s) { styler.strikethrough(styler.gray(s)) })
+  }
+  if row.is_cursor && row.is_selected {
+    return styler.green(self.s_checkbox_selected()) + " " + row.label + hint_str
+  }
+  if row.is_selected {
+    return styler.green(self.s_checkbox_selected()) +
+      " " +
+      style_multiline(row.label, fn(s) { styler.dim(s) })
+  }
+  if row.is_cursor {
+    return styler.dim(self.s_checkbox_inactive()) + " " + row.label + hint_str
+  }
+  styler.dim(self.s_checkbox_inactive()) +
+  " " +
+  style_multiline(row.label, fn(s) { styler.dim(s) })
 }
 
 ///|
@@ -271,6 +325,7 @@ fn ClackTheme::style_group_row(
   self : ClackTheme,
   row : GroupRowView,
   styler : @ansi.Styler,
+  inner_cols : Int32,
 ) -> String {
   match row {
     Header(label~, is_cursor~, all_selected~, selectable~, ..) => {
@@ -296,55 +351,75 @@ fn ClackTheme::style_group_row(
       } else {
         "  "
       }
+      let raw_cont_tree = if selectable_groups {
+        if is_last_in_group {
+          "  "
+        } else {
+          self.s_bar() + " "
+        }
+      } else {
+        "  "
+      }
       let tree_prefix = if in_active_group {
         raw_tree
       } else {
         styler.dim(raw_tree)
       }
+      let cont_prefix = (if in_active_group {
+          raw_cont_tree
+        } else {
+          styler.dim(raw_cont_tree)
+        }) +
+        "  "
       let hint_str = match opt.hint {
         Some(h) if h != "" => " " + styler.dim("(\{h})")
         _ => ""
       }
-      if opt.is_disabled {
-        return tree_prefix +
-          styler.gray(self.s_checkbox_inactive()) +
-          " " +
-          styler.strikethrough(styler.gray(opt.label)) +
-          hint_str
-      }
-      if in_active_group {
+      let (box_prefix, content) = if opt.is_disabled {
+        (
+          tree_prefix + styler.gray(self.s_checkbox_inactive()) + " ",
+          style_multiline(opt.label, fn(s) {
+            styler.strikethrough(styler.gray(s))
+          }) +
+          hint_str,
+        )
+      } else if in_active_group {
         let box = if opt.is_selected {
           styler.green(self.s_checkbox_selected())
         } else {
           styler.cyan(self.s_checkbox_active())
         }
-        return tree_prefix + box + " " + styler.dim(opt.label)
+        (
+          tree_prefix + box + " ",
+          style_multiline(opt.label, fn(s) { styler.dim(s) }),
+        )
+      } else if opt.is_cursor && opt.is_selected {
+        (
+          tree_prefix + styler.green(self.s_checkbox_selected()) + " ",
+          opt.label + hint_str,
+        )
+      } else if opt.is_selected {
+        (
+          tree_prefix + styler.green(self.s_checkbox_selected()) + " ",
+          style_multiline(opt.label, fn(s) { styler.dim(s) }) + hint_str,
+        )
+      } else if opt.is_cursor {
+        (
+          tree_prefix + styler.cyan(self.s_checkbox_active()) + " ",
+          opt.label + hint_str,
+        )
+      } else {
+        (
+          tree_prefix + styler.dim(self.s_checkbox_inactive()) + " ",
+          style_multiline(opt.label, fn(s) { styler.dim(s) }),
+        )
       }
-      if opt.is_cursor && opt.is_selected {
-        return tree_prefix +
-          styler.green(self.s_checkbox_selected()) +
-          " " +
-          opt.label +
-          hint_str
-      }
-      if opt.is_selected {
-        return tree_prefix +
-          styler.green(self.s_checkbox_selected()) +
-          " " +
-          styler.dim(opt.label) +
-          hint_str
-      }
-      if opt.is_cursor {
-        return tree_prefix +
-          styler.cyan(self.s_checkbox_active()) +
-          " " +
-          opt.label +
-          hint_str
-      }
-      tree_prefix +
-      styler.dim(self.s_checkbox_inactive()) +
-      " " +
-      styler.dim(opt.label)
+      @ansi.wrap_text_with_prefix(
+        content,
+        inner_cols,
+        cont_prefix,
+        first_prefix=box_prefix,
+      ).join("\n")
     }
   }
 }
@@ -408,7 +483,10 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
   }
   let title_prefix = self.phase_symbol(spec.phase, styler) + "  "
   let title_bar = if has_guide {
-    self.phase_bar(spec.phase, styler) + "  "
+    match spec.body {
+      ConfirmToggle(..) => styler.gray(self.s_bar()) + "  "
+      _ => self.phase_bar(spec.phase, styler) + "  "
+    }
   } else {
     ""
   }
@@ -447,6 +525,11 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
       return lines
     }
     Cancelled => {
+      let suppress_trailing_bar = match spec.body {
+        MultiLineInput(..) => true
+        OptionList(filter_query=Some(_), ..) => true
+        _ => false
+      }
       if summary.trim() != "" {
         let cancel_prefix = if has_guide { gray_bar + "  " } else { "" }
         let wrapped = @ansi.wrap_text_with_prefix(
@@ -457,7 +540,7 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
         for wl in wrapped {
           lines.push(wl)
         }
-        if has_guide {
+        if has_guide && !suppress_trailing_bar {
           lines.push(gray_bar)
         }
       } else if has_guide {
@@ -512,7 +595,12 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
           lines.push(active_end + "  " + styler.dim("Validating..."))
         }
         Warning(msg) | Error(msg) => {
-          lines.push(active_bar + input_display)
+          let err_input = if is_password {
+            rendered_value
+          } else {
+            input_display
+          }
+          lines.push(active_bar + err_input)
           let err_tail = if msg != "" { "  " + styler.yellow(msg) } else { "" }
           lines.push(active_end + err_tail)
         }
@@ -653,11 +741,13 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
           let styled_opts : Array[String] = []
           for it in items {
             let row_str = if is_multi {
-              self.style_multi_item(it, styler)
+              self.style_autocomplete_multi_item(it, styler)
             } else if it.is_disabled {
               styler.gray(self.s_radio_inactive()) +
               " " +
-              styler.strikethrough(styler.gray(it.label))
+              style_multiline(it.label, fn(s) {
+                styler.strikethrough(styler.gray(s))
+              })
             } else {
               self.style_select_item(it, styler)
             }
@@ -697,6 +787,16 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
                 } else {
                   err_lines.push("   " + ln)
                 }
+              }
+              if is_multi && msg == "Please select at least one option." {
+                err_lines.push(
+                  "   " +
+                  styler.dim("Press ") +
+                  styler.inverse(" space ") +
+                  styler.dim(" to select, ") +
+                  styler.inverse(" enter ") +
+                  styler.dim(" to submit"),
+                )
               }
               err_lines
             }
@@ -760,12 +860,32 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
     ) => {
       let footer_lines : Array[String] = match spec.phase {
         Warning(msg) | Error(msg) => {
-          let prefix = if has_guide {
-            styler.yellow(self.s_bar_end()) + "  "
-          } else {
-            ""
+          let err_lines : Array[String] = []
+          let parts = msg.split("\n").collect()
+          for idx in 0..<parts.length() {
+            let ln = parts[idx].to_owned()
+            if idx == 0 {
+              let prefix = if has_guide {
+                styler.yellow(self.s_bar_end()) + "  "
+              } else {
+                ""
+              }
+              err_lines.push(prefix + styler.yellow(ln))
+            } else {
+              err_lines.push("   " + ln)
+            }
           }
-          [prefix + styler.yellow(msg)]
+          if msg == "Please select at least one option." {
+            err_lines.push(
+              "   " +
+              styler.dim("Press ") +
+              styler.inverse(" space ") +
+              styler.dim(" to select, ") +
+              styler.inverse(" enter ") +
+              styler.dim(" to submit"),
+            )
+          }
+          err_lines
         }
         _ =>
           if show_instructions {
@@ -783,9 +903,15 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
             []
           }
       }
+      let col_pad : Int32 = if has_guide { 3 } else { 0 }
+      let inner_cols : Int32 = if effective_cols - col_pad > 4 {
+        effective_cols - col_pad
+      } else {
+        4
+      }
       let styled_rows : Array[String] = []
       for i in 0..<rows.length() {
-        let mut s = self.style_group_row(rows[i], styler)
+        let mut s = self.style_group_row(rows[i], styler, inner_cols)
         if i > 0 && group_spacing > 0 && rows[i] is Header(..) {
           s = repeat_str("\n", group_spacing) + s
         }

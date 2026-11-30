@@ -18,6 +18,7 @@ pub fn[T] MultiSelectModel::MultiSelectModel(
   message : String,
   options : Array[SelectOption[T]],
   initial_indices~ : Array[Int32] = [],
+  initial_cursor~ : Int32 = 0,
   required~ : Bool = true,
   max_items? : Int32,
   show_instructions~ : Bool = true,
@@ -29,7 +30,7 @@ pub fn[T] MultiSelectModel::MultiSelectModel(
       selected[idx] = true
     }
   }
-  match find_enabled_cursor(options, 0, 0) {
+  match find_enabled_cursor(options, initial_cursor, 0) {
     Some(cur) =>
       {
         message,

@@ -10,7 +10,7 @@ priv struct TaskLogBuffer {
 ///|
 /// Streaming task log widget (1:1 upstream `@clack/prompts` `taskLog`):
 /// - Strips destructive cursor/clear CSI via `@ansi.strip_destructive_ansi`
-/// - Supports `limit`, `retain_log`, nested `group(name)`, and live TTY redraw
+/// - Supports `limit` (including `0`), `retain_log`, `spacing`, nested `group(name)`, and live TTY redraw
 /// - Collapses cleanly on `success()` and retains full output on `error()`
 pub struct TaskLog {
   priv session : Session
@@ -77,7 +77,54 @@ fn TaskLog::bar(self : TaskLog) -> String {
 }
 
 ///|
-fn TaskLog::format_live_lines(self : TaskLog) -> Array[String] {
+fn push_symbol_lines(
+  out : Array[String],
+  sym : String,
+  bar : String,
+  has_guide : Bool,
+  text : String,
+) -> Unit {
+  let lines = text.split("\n").collect()
+  for i in 0..<lines.length() {
+    let ln = lines[i].to_owned()
+    if i == 0 {
+      if has_guide {
+        out.push(if ln == "" { sym } else { sym + "  " + ln })
+      } else {
+        out.push(ln)
+      }
+    } else if has_guide {
+      out.push(if ln == "" { bar } else { bar + "  " + ln })
+    } else {
+      out.push(ln)
+    }
+  }
+}
+
+///|
+fn push_body_lines(
+  out : Array[String],
+  bar : String,
+  has_guide : Bool,
+  text : String,
+  style_fn : (String) -> String,
+) -> Unit {
+  for part in text.split("\n") {
+    let ln = part.to_owned()
+    if has_guide {
+      if ln == "" {
+        out.push(bar)
+      } else {
+        out.push(bar + "  " + style_fn(ln))
+      }
+    } else {
+      out.push(if ln == "" { "" } else { style_fn(ln) })
+    }
+  }
+}
+
+///|
+fn TaskLog::format_header_lines(self : TaskLog) -> Array[String] {
   let out : Array[String] = []
   let bar = self.bar()
   let has_guide = self.session.with_guide
@@ -91,11 +138,27 @@ fn TaskLog::format_live_lines(self : TaskLog) -> Array[String] {
       "o"
     },
   )
-  out.push((if has_guide { step_sym + "  " } else { "" }) + self.title)
-  for _ in 0..<self.spacing {
-    out.push(if has_guide { bar } else { "" })
+  push_symbol_lines(out, step_sym, bar, has_guide, self.title)
+  out
+}
+
+///|
+fn TaskLog::format_live_lines(self : TaskLog) -> Array[String] {
+  let out = self.format_header_lines()
+  let bar = self.bar()
+  let has_guide = self.session.with_guide
+  let mut has_any_body = false
+  for b in self.buffers {
+    if b.result_status != 0 || b.value != "" {
+      has_any_body = true
+      break
+    }
   }
-  let prefix = if has_guide { bar + "  " } else { "" }
+  if has_any_body {
+    for _ in 0..<self.spacing {
+      out.push(if has_guide { bar } else { "" })
+    }
+  }
   for b in self.buffers {
     if b.result_status == 1 {
       let sym = self.session.styler.green(
@@ -105,7 +168,7 @@ fn TaskLog::format_live_lines(self : TaskLog) -> Array[String] {
           "*"
         },
       )
-      out.push((if has_guide { sym + "  " } else { "" }) + b.result_message)
+      push_symbol_lines(out, sym, bar, has_guide, b.result_message)
     } else if b.result_status == 2 {
       let sym = self.session.styler.red(
         if self.session.unicode {
@@ -114,20 +177,18 @@ fn TaskLog::format_live_lines(self : TaskLog) -> Array[String] {
           "x"
         },
       )
-      out.push((if has_guide { sym + "  " } else { "" }) + b.result_message)
-    } else if b.value != "" || b.header is Some(_) {
+      push_symbol_lines(out, sym, bar, has_guide, b.result_message)
+    } else if b.value != "" {
       match b.header {
         Some(h) if h != "" =>
-          for hl in h.split("\n") {
-            out.push(prefix + self.session.styler.bold(hl))
-          }
+          push_body_lines(out, bar, has_guide, h, fn(s) {
+            self.session.styler.bold(s)
+          })
         _ => ()
       }
-      if b.value != "" {
-        for vl in b.value.split("\n") {
-          out.push(prefix + self.session.styler.dim(vl))
-        }
-      }
+      push_body_lines(out, bar, has_guide, b.value, fn(s) {
+        self.session.styler.dim(s)
+      })
     }
   }
   out
@@ -152,7 +213,7 @@ pub async fn TaskLog::start(self : TaskLog) -> Unit raise @term.TermError {
       self.session.term.write_str(patched)
     }
   } else {
-    self.session.term.write_str(self.format_live_lines().join("\n") + "\n")
+    self.session.term.write_str(self.format_header_lines().join("\n") + "\n")
   }
 }
 
@@ -173,7 +234,7 @@ async fn TaskLog::push_to_buffer(
   buf.value = buf.value + @ansi.strip_destructive_ansi(msg)
   self.last_was_raw = raw
   match self.limit {
-    Some(lim) if lim > 0 => {
+    Some(lim) if lim >= 0 => {
       let lines : Array[String] = []
       for part in buf.value.split("\n") {
         lines.push(part.to_owned())
@@ -252,6 +313,9 @@ async fn TaskLogGroup::complete(
   status : Int32,
   message : StringView,
 ) -> Unit raise @term.TermError {
+  if !self.parent.started {
+    self.parent.start()
+  }
   let buf = self.parent.buffers[self.buf_idx]
   buf.result_status = status
   buf.result_message = message.to_owned()
@@ -303,11 +367,8 @@ async fn TaskLog::finish(
   } else {
     self.session.styler.green(if self.session.unicode { "◆" } else { "*" })
   }
-  final_lines.push(
-    (if has_guide { sym + "  " } else { "" }) + message.to_owned(),
-  )
+  push_symbol_lines(final_lines, sym, bar, has_guide, message.to_owned())
   if show_log {
-    let prefix = if has_guide { bar + "  " } else { "" }
     for b in self.buffers {
       let combined = if self.retain_log && b.full != "" {
         if b.value == "" {
@@ -321,17 +382,20 @@ async fn TaskLog::finish(
       if b.header is None && combined == "" {
         continue
       }
+      for _ in 0..<self.spacing {
+        final_lines.push(if has_guide { bar } else { "" })
+      }
       match b.header {
         Some(h) if h != "" =>
-          for hl in h.split("\n") {
-            final_lines.push(prefix + self.session.styler.bold(hl))
-          }
+          push_body_lines(final_lines, bar, has_guide, h, fn(s) {
+            self.session.styler.bold(s)
+          })
         _ => ()
       }
       if combined != "" {
-        for vl in combined.split("\n") {
-          final_lines.push(prefix + self.session.styler.dim(vl))
-        }
+        push_body_lines(final_lines, bar, has_guide, combined, fn(s) {
+          self.session.styler.dim(s)
+        })
       }
     }
   }

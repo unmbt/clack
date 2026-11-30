@@ -21,6 +21,7 @@ fn fuzzy_subsequence_match(haystack : String, needle : String) -> Bool {
 fn[T] default_autocomplete_filter(
   query : String,
   opt : SelectOption[T],
+  value_to_string : ((T) -> String)?,
 ) -> Bool {
   if query == "" {
     return true
@@ -32,6 +33,10 @@ fn[T] default_autocomplete_filter(
   }
   match opt.hint {
     Some(h) if h.to_lower().contains(term) => return true
+    _ => ()
+  }
+  match value_to_string {
+    Some(v2s) if v2s(opt.value).to_lower().contains(term) => return true
     _ => ()
   }
   fuzzy_subsequence_match(label_lower, term)
@@ -53,7 +58,10 @@ pub struct AutocompleteModel[T] {
   priv mut is_navigating : Bool
   priv max_items : Int32?
   priv complete_on_tab : Bool
+  priv has_custom_filter : Bool
   priv filter : (String, SelectOption[T]) -> Bool
+  priv value_to_string : ((T) -> String)?
+  priv empty_error : String
   priv validate : ((T) -> String?)?
   priv mut phase : PromptPhase
   priv with_guide : Bool
@@ -67,6 +75,11 @@ fn[T] AutocompleteModel::recompute_filter(self : AutocompleteModel[T]) -> Unit {
   } else {
     None
   }
+  let prev_label : String? = match prev_opt_idx {
+    Some(idx) if idx >= 0 && idx < self.options.length() =>
+      Some(self.options[idx].label)
+    _ => None
+  }
   let q = self.query()
   match self.options_fn {
     Some(provider) => self.options = provider(q)
@@ -74,7 +87,8 @@ fn[T] AutocompleteModel::recompute_filter(self : AutocompleteModel[T]) -> Unit {
   }
   let next_filtered : Array[Int32] = []
   for i in 0..<self.options.length() {
-    if self.options_fn is Some(_) || (self.filter)(q, self.options[i]) {
+    if (self.options_fn is Some(_) && !self.has_custom_filter) ||
+      (self.filter)(q, self.options[i]) {
       next_filtered.push(i)
     }
   }
@@ -83,16 +97,31 @@ fn[T] AutocompleteModel::recompute_filter(self : AutocompleteModel[T]) -> Unit {
     self.list_cursor = 0
     return
   }
-  // Preserve previous focus if still present and enabled
-  match prev_opt_idx {
-    Some(prev) =>
-      for j in 0..<self.filtered.length() {
-        if self.filtered[j] == prev && !self.options[prev].disabled {
-          self.list_cursor = j
-          return
-        }
+  // Preserve previous focus: match by index for static options, or by label when options_fn refreshed array
+  match self.options_fn {
+    None =>
+      match prev_opt_idx {
+        Some(prev) =>
+          for j in 0..<self.filtered.length() {
+            if self.filtered[j] == prev && !self.options[prev].disabled {
+              self.list_cursor = j
+              return
+            }
+          }
+        None => ()
       }
-    None => ()
+    Some(_) =>
+      match prev_label {
+        Some(lbl) =>
+          for j in 0..<self.filtered.length() {
+            let opt = self.options[self.filtered[j]]
+            if opt.label == lbl && !opt.disabled {
+              self.list_cursor = j
+              return
+            }
+          }
+        None => ()
+      }
   }
   // Otherwise pick first enabled option in filtered list
   for j in 0..<self.filtered.length() {
@@ -124,22 +153,30 @@ fn[T] AutocompleteModel::move_list_cursor(
 }
 
 ///|
-pub fn[T] AutocompleteModel::AutocompleteModel(
+pub fn[T : Show] AutocompleteModel::AutocompleteModel(
   message : String,
   options : Array[SelectOption[T]],
   placeholder? : String,
   initial_user_input~ : String = "",
+  initial_index? : Int32,
   max_items? : Int32,
   complete_on_tab~ : Bool = false,
   filter? : (String, SelectOption[T]) -> Bool,
   options_fn? : (String) -> Array[SelectOption[T]],
+  value_to_string? : (T) -> String,
+  empty_error~ : String = "No matching option selected",
   validate? : (T) -> String?,
   with_guide~ : Bool = true,
 ) -> AutocompleteModel[T] {
   let query_chars = initial_user_input.to_array()
+  let has_custom_filter = filter is Some(_)
+  let resolved_v2s : ((T) -> String)? = match value_to_string {
+    Some(f) => Some(f)
+    None => Some(fn(v) { v.to_string() })
+  }
   let filter_fn = match filter {
     Some(f) => f
-    None => default_autocomplete_filter
+    None => fn(q, opt) { default_autocomplete_filter(q, opt, resolved_v2s) }
   }
   let model : AutocompleteModel[T] = {
     message,
@@ -153,12 +190,26 @@ pub fn[T] AutocompleteModel::AutocompleteModel(
     is_navigating: false,
     max_items,
     complete_on_tab,
+    has_custom_filter,
     filter: filter_fn,
+    value_to_string: resolved_v2s,
+    empty_error,
     validate,
     phase: Initial,
     with_guide,
   }
   model.recompute_filter()
+  match initial_index {
+    Some(target_idx) =>
+      for j in 0..<model.filtered.length() {
+        if model.filtered[j] == target_idx &&
+          !model.options[target_idx].disabled {
+          model.list_cursor = j
+          break
+        }
+      }
+    None => ()
+  }
   model
 }
 
@@ -281,8 +332,16 @@ pub fn[T] AutocompleteModel::on_key(
       if self.query_chars.is_empty() {
         match self.placeholder {
           Some(ph) if ph != "" => {
-            let matches_any = self.options.any(opt => {
-              !opt.disabled && (self.filter)(ph, opt)
+            let candidates = match self.options_fn {
+              Some(provider) => provider(ph)
+              None => self.options
+            }
+            let matches_any = candidates.any(opt => {
+              !opt.disabled &&
+              (
+                (self.options_fn is Some(_) && !self.has_custom_filter) ||
+                (self.filter)(ph, opt)
+              )
             })
             if matches_any {
               self.query_chars = ph.to_array()
@@ -298,7 +357,11 @@ pub fn[T] AutocompleteModel::on_key(
       if self.complete_on_tab {
         match self.focused_index() {
           Some(opt_idx) => {
-            let completion = self.options[opt_idx].label
+            let opt = self.options[opt_idx]
+            let completion = match self.value_to_string {
+              Some(v2s) => v2s(opt.value)
+              None => opt.label
+            }
             self.query_chars = completion.to_array()
             self.query_cursor = self.query_chars.length()
             self.recompute_filter()
@@ -365,7 +428,7 @@ pub fn[T] AutocompleteModel::on_key(
           return Some(Submitted(chosen))
         }
         None => {
-          self.phase = Error("No matching option selected")
+          self.phase = Error(self.empty_error)
           return None
         }
       }
