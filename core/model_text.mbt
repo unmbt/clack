@@ -263,6 +263,10 @@ pub fn PasswordModel::set_phase(
   phase : PromptPhase,
 ) -> Unit {
   self.phase = phase
+  if self.clear_on_error && phase is Error(_) {
+    self.chars = []
+    self.cursor = 0
+  }
 }
 
 ///|

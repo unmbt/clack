@@ -378,18 +378,21 @@ pub fn[T] GroupMultiSelectModel::on_key(
         Some(first) => self.cursor = first
         None => ()
       }
-    End =>
-      match
-        find_group_cursor(
-          self.rows,
-          self.flat_options,
-          self.selectable_groups,
-          self.rows.length() - 1,
-          0,
-        ) {
-        Some(last) => self.cursor = last
-        None => ()
+    End => {
+      let mut i = self.rows.length() - 1
+      while i >= 0 {
+        if row_is_navigable(
+            self.rows,
+            self.flat_options,
+            self.selectable_groups,
+            i,
+          ) {
+          self.cursor = i
+          break
+        }
+        i -= 1
       }
+    }
     Space => self.toggle_current()
     Char(ch) if is_ideographic_space(ch) => self.toggle_current()
     Char('a') | Char('A') => if !event.ctrl && !event.alt { self.toggle_all() }

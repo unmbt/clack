@@ -85,7 +85,18 @@ async fn compute_path_options(
     let entries = list_dir(search_path)
     let opts : Array[@core.SelectOption[String]] = []
     for entry in entries {
-      if entry.path.has_prefix(prefix) && (entry.is_dir || !directory) {
+      let matches_prefix = if prefix == "." {
+        true
+      } else if entry.path.has_prefix(prefix) {
+        true
+      } else if search_path == "." &&
+        (prefix.has_prefix("./") || prefix.has_prefix(".\\")) {
+        let stripped = String::from_array(prefix.to_array()[2:].to_owned())
+        entry.path.has_prefix(stripped)
+      } else {
+        false
+      }
+      if matches_prefix && (entry.is_dir || !directory) {
         opts.push(@core.SelectOption(entry.path, entry.path))
       }
     }

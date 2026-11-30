@@ -172,13 +172,11 @@ pub fn[T] MultiSelectModel::on_key(
         Some(first) => self.cursor = first
         None => ()
       }
-    End => {
-      let last = self.options.length() - 1
-      match find_enabled_cursor(self.options, last, 0) {
+    End =>
+      match find_last_enabled_cursor(self.options) {
         Some(idx) => self.cursor = idx
         None => ()
       }
-    }
     Space => self.toggle_current()
     Char(ch) if is_ideographic_space(ch) => self.toggle_current()
     Char('a') | Char('A') => if !event.ctrl && !event.alt { self.toggle_all() }

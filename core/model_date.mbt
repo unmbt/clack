@@ -224,11 +224,10 @@ fn DateModel::step_segment(self : DateModel, delta : Int32) -> Unit {
       self.year_buf = pad_digits(next, 4)
     }
     Month => {
-      let cur = match parse_digits_opt(self.month_buf) {
-        Some(v) if v >= 1 && v <= 12 => v
-        _ => if delta > 0 { 0 } else { 2 }
+      let next = match parse_digits_opt(self.month_buf) {
+        Some(v) if v >= 1 && v <= 12 => (v - 1 + delta + 12) % 12 + 1
+        _ => if delta > 0 { 1 } else { 12 }
       }
-      let next = (cur - 1 + delta + 12) % 12 + 1
       self.month_buf = pad_digits(next, 2)
     }
     Day => {
@@ -241,11 +240,10 @@ fn DateModel::step_segment(self : DateModel, delta : Int32) -> Unit {
         _ => 1
       }
       let max_d = days_in_month(y, m)
-      let cur = match parse_digits_opt(self.day_buf) {
-        Some(v) if v >= 1 && v <= max_d => v
-        _ => if delta > 0 { 0 } else { 2 }
+      let next = match parse_digits_opt(self.day_buf) {
+        Some(v) if v >= 1 && v <= max_d => (v - 1 + delta + max_d) % max_d + 1
+        _ => if delta > 0 { 1 } else { max_d }
       }
-      let next = (cur - 1 + delta + max_d) % max_d + 1
       self.day_buf = pad_digits(next, 2)
     }
   }
@@ -354,7 +352,38 @@ pub fn DateModel::on_key(
         cur + ch.to_string()
       }
       self.set_buf(kind, next)
-      if next.length() == max_w && self.seg_index + 1 < self.segments.length() {
+      let mut has_inline_err = false
+      if next.length() == max_w {
+        match (kind, parse_digits_opt(next)) {
+          (Month, Some(m)) if m == 0 || m > 12 => {
+            self.inline_error = Some("There are only 12 months in a year")
+            has_inline_err = true
+          }
+          (Day, Some(d)) => {
+            let max_d = match
+              (
+                parse_digits_opt(self.year_buf),
+                parse_digits_opt(self.month_buf),
+              ) {
+              (Some(y), Some(m)) if y >= 1 && y <= 9999 && m >= 1 && m <= 12 =>
+                days_in_month(y, m)
+              _ => 31
+            }
+            if d == 0 || d > max_d {
+              self.inline_error = match parse_digits_opt(self.month_buf) {
+                Some(m) if m >= 1 && m <= 12 =>
+                  Some("There are only \{max_d} days in month \{m}")
+                _ => Some("There are only 31 days in a month")
+              }
+              has_inline_err = true
+            }
+          }
+          _ => ()
+        }
+      }
+      if !has_inline_err &&
+        next.length() == max_w &&
+        self.seg_index + 1 < self.segments.length() {
         self.seg_index += 1
       }
     }

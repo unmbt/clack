@@ -45,22 +45,7 @@ pub async fn note(
   let s = resolve_session(session)
   let (raw_cols, _) = s.term.size()
   let cols = if raw_cols > 0 { raw_cols } else { 80 }
-  let rendered = if s.with_guide {
-    let clack = @core.ClackTheme(unicode=s.unicode, with_guide=s.with_guide)
-    clack.render_note_formatted(title, body, s.styler, cols~, format?)
-  } else {
-    let formatted_body = match format {
-      Some(fmt) => {
-        let lines : Array[String] = []
-        for part in body.to_owned().split("\n") {
-          lines.push(fmt(part.to_owned()))
-        }
-        lines.join("\n")
-      }
-      None => body.to_owned()
-    }
-    s.theme.render_note(title, formatted_body, s.styler)
-  }
+  let rendered = s.theme.render_note_with(title, body, s.styler, cols, format)
   s.term.write_str(rendered + "\n")
 }
 
@@ -80,9 +65,10 @@ async fn write_log_with_options(
     return
   }
   let bar_char = if session.unicode { "│" } else { "|" }
+  let default_bar = session.styler.gray(bar_char)
   let sec = match secondary_symbol {
     Some(ss) => ss.to_owned()
-    None => session.styler.gray(bar_char)
+    None => default_bar
   }
   let k = kind.to_owned()
   let sym = match k {
@@ -92,7 +78,7 @@ async fn write_log_with_options(
     "warn" | "warning" =>
       session.styler.yellow(if session.unicode { "▲" } else { "!" })
     "error" => session.styler.red(if session.unicode { "■" } else { "x" })
-    "message" | "" => sec
+    "message" | "" => default_bar
     _ => k
   }
   let parts : Array[String] = []

@@ -283,12 +283,49 @@ pub(open) trait Theme {
     body : StringView,
     styler : @ansi.Styler,
   ) -> String
+  fn render_note_with(
+    Self,
+    title : StringView,
+    body : StringView,
+    styler : @ansi.Styler,
+    cols : Int32,
+    format : ((String) -> String)?,
+  ) -> String = _
   fn render_log(
     Self,
     kind : StringView,
     message : StringView,
     styler : @ansi.Styler,
   ) -> String
+}
+
+///|
+impl Theme with fn render_note_with(self, title, body, styler, cols, format) {
+  let effective_cols = if cols > 0 { cols } else { 80 }
+  let body_str = body.to_owned()
+  let mut format_extra : Int32 = 0
+  match format {
+    Some(f) =>
+      for ln in body_str.split("\n") {
+        let s = ln.to_owned()
+        let diff = @ansi.display_width(f(s)) - @ansi.display_width(s)
+        if diff > format_extra {
+          format_extra = diff
+        }
+      }
+    None => ()
+  }
+  let wrap_w = if effective_cols - format_extra > 1 {
+    effective_cols - format_extra
+  } else {
+    1
+  }
+  let wrapped = @ansi.wrap_ansi(body_str, wrap_w)
+  let formatted_lines = match format {
+    Some(f) => wrapped.map(f)
+    None => wrapped
+  }
+  self.render_note(title, formatted_lines.join("\n"), styler)
 }
 
 ///|

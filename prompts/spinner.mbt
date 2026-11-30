@@ -370,9 +370,10 @@ pub async fn[T] with_spinner(
     }
   }
   let mut completed_ok = false
+  let mut ctrl_c_cancelled = false
   defer {
     if !completed_ok {
-      if @async.is_being_cancelled() {
+      if ctrl_c_cancelled || @async.is_being_cancelled() {
         spin.cancel(message?=cancel_message)
       } else {
         spin.fail(message?=error_message)
@@ -396,12 +397,14 @@ pub async fn[T] with_spinner(
           spin.tick()
         }
       })
-      group.spawn_bg(no_wait=true, allow_failure=true, () => {
+      group.spawn_bg(no_wait=true, () => {
         for ;; {
-          match s.term.read_bytes() {
+          let chunk = s.term.read_bytes() catch { _ => None }
+          match chunk {
             Some(bytes) =>
               for i in 0..<bytes.length() {
                 if bytes[i] == b'\x03' {
+                  ctrl_c_cancelled = true
                   raise @term.TermError::EndOfInput
                 }
               }

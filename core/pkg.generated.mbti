@@ -77,6 +77,7 @@ pub fn ClackTheme::render_intro(Self, StringView, @ansi.Styler) -> String
 pub fn ClackTheme::render_log(Self, StringView, StringView, @ansi.Styler) -> String
 pub fn ClackTheme::render_note(Self, StringView, StringView, @ansi.Styler) -> String
 pub fn ClackTheme::render_note_formatted(Self, StringView, StringView, @ansi.Styler, cols? : Int32, format? : (String) -> String) -> String
+pub fn ClackTheme::render_note_with(Self, StringView, StringView, @ansi.Styler, Int32, ((String) -> String)?) -> String
 pub fn ClackTheme::render_outro(Self, StringView, @ansi.Styler) -> String
 pub impl Theme for ClackTheme
 
@@ -362,5 +363,6 @@ pub(open) trait Theme {
   fn render_outro(Self, StringView, @ansi.Styler) -> String
   fn render_cancel(Self, StringView, @ansi.Styler) -> String
   fn render_note(Self, StringView, StringView, @ansi.Styler) -> String
+  fn render_note_with(Self, StringView, StringView, @ansi.Styler, Int32, ((String) -> String)?) -> String = _
   fn render_log(Self, StringView, StringView, @ansi.Styler) -> String
 }

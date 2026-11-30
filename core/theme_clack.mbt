@@ -203,19 +203,15 @@ fn ClackTheme::format_instruction_footer(
   self : ClackTheme,
   instructions : Array[String],
   has_guide : Bool,
-  styler : @ansi.Styler,
+  bar_prefix : String,
+  bar_end : String,
   cols : Int32,
 ) -> Array[String] {
-  let guide_prefix = if has_guide {
-    styler.cyan(self.s_bar()) + "  "
-  } else {
-    ""
-  }
   let sep = " " + self.u("•", "|") + " "
   let joined = instructions.join(sep)
-  let lines = @ansi.wrap_text_with_prefix(joined, cols, guide_prefix)
+  let lines = @ansi.wrap_text_with_prefix(joined, cols, bar_prefix)
   if has_guide {
-    lines.push(styler.cyan(self.s_bar_end()))
+    lines.push(bar_end)
   }
   lines
 }
@@ -547,8 +543,16 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
           active_bar + yes_text + " " + styler.dim("/") + " " + no_text,
         )
       }
-      if has_guide {
-        lines.push(active_end)
+      match spec.phase {
+        Warning(msg) | Error(msg) if msg != "" => {
+          let prefix = if has_guide {
+            styler.yellow(self.s_bar_end()) + "  "
+          } else {
+            ""
+          }
+          lines.push(prefix + styler.yellow(msg))
+        }
+        _ => if has_guide { lines.push(active_end) }
       }
     }
     OptionList(
@@ -644,7 +648,7 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
             single_insts
           }
           let footer_lines = self.format_instruction_footer(
-            insts, has_guide, styler, effective_cols,
+            insts, has_guide, active_bar, active_end, effective_cols,
           )
           let styled_opts : Array[String] = []
           for it in items {
@@ -711,7 +715,7 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
                   ]
                 }
                 self.format_instruction_footer(
-                  insts, has_guide, styler, effective_cols,
+                  insts, has_guide, active_bar, active_end, effective_cols,
                 )
               } else if has_guide {
                 [active_end]
@@ -771,7 +775,7 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
               styler.dim("Enter:") + " confirm",
             ]
             self.format_instruction_footer(
-              insts, has_guide, styler, effective_cols,
+              insts, has_guide, active_bar, active_end, effective_cols,
             )
           } else if has_guide {
             [active_end]
@@ -828,8 +832,16 @@ pub impl Theme for ClackTheme with fn render_frame(self, spec, styler, cols) {
           lines.push(wl)
         }
       }
-      if has_guide {
-        lines.push(active_end)
+      match spec.phase {
+        Warning(msg) | Error(msg) if msg != "" => {
+          let prefix = if has_guide {
+            styler.yellow(self.s_bar_end()) + "  "
+          } else {
+            ""
+          }
+          lines.push(prefix + styler.yellow(msg))
+        }
+        _ => if has_guide { lines.push(active_end) }
       }
     }
     MultiLineInput(
@@ -1002,7 +1014,20 @@ pub fn ClackTheme::render_note_formatted(
     Some(f) => f
     None => fn(s) { s }
   }
-  let wrap_w : Int32 = if cols - 6 > 10 { cols - 6 } else { 10 }
+  let mut format_extra : Int32 = 0
+  match format {
+    Some(f) =>
+      for ln in body_str.split("\n") {
+        let s = ln.to_owned()
+        let diff = @ansi.display_width(f(s)) - @ansi.display_width(s)
+        if diff > format_extra {
+          format_extra = diff
+        }
+      }
+    None => ()
+  }
+  let base_w : Int32 = cols - 6 - format_extra
+  let wrap_w : Int32 = if base_w > 1 { base_w } else { 1 }
   let wrapped_body = @ansi.wrap_ansi(body_str, wrap_w)
   let raw_lines : Array[String] = [""]
   for ln in wrapped_body {
@@ -1067,6 +1092,18 @@ pub impl Theme for ClackTheme with fn render_note(self, title, body, styler) {
 }
 
 ///|
+pub impl Theme for ClackTheme with fn render_note_with(
+  self,
+  title,
+  body,
+  styler,
+  cols,
+  format,
+) {
+  self.render_note_formatted(title, body, styler, cols~, format?)
+}
+
+///|
 pub impl Theme for ClackTheme with fn render_log(self, kind, message, styler) {
   let k = kind.to_owned()
   let sym = match k {
@@ -1082,6 +1119,8 @@ pub impl Theme for ClackTheme with fn render_log(self, kind, message, styler) {
   let parts : Array[String] = []
   if self.with_guide {
     parts.push(gray_bar)
+  } else {
+    parts.push("")
   }
   let msg_lines = message.to_owned().split("\n").collect()
   for i in 0..<msg_lines.length() {
@@ -1116,5 +1155,6 @@ pub extend ClackTheme with Theme::{
   render_outro,
   render_cancel,
   render_note,
+  render_note_with,
   render_log,
 }

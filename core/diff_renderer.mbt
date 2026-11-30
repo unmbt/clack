@@ -110,8 +110,14 @@ pub fn InlineDiffRenderer::on_resize(self : InlineDiffRenderer) -> String {
   if !self.has_rendered {
     return ""
   }
+  let buf = StringBuilder()
+  if self.prev_physical_rows > 1 {
+    let up = self.prev_physical_rows - 1
+    buf.write_string("\u{001b}[\{up}A")
+  }
+  buf.write_string("\r\u{001b}[2K\u{001b}[J")
   self.reset()
-  "\r\u{001b}[2K"
+  buf.to_string()
 }
 
 ///|

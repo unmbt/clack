@@ -429,3 +429,149 @@ async test "prompts: run_prompt on_background redraws live without blocking key 
   debug_inspect(res.val, content="Some(Submitted(\"loaded 1/1\"))")
   inspect(ct.in_raw_mode(), content="false")
 }
+
+///|
+async test "prompts P0 regressions: tasks animates, with_spinner Ctrl+C cancels, password async clear_on_error" {
+  // P0-1: tasks() animates on TTY while running
+  let vt_tasks = @term.VirtualTerminal([], tty=true)
+  let s_tasks = @prompts.Session(term=vt_tasks, color_level=None)
+  @prompts.tasks(
+    [
+      @prompts.Task("Compiling", async fn(_) {
+        @async.sleep(220)
+        Some("Compiled")
+      }),
+    ],
+    session=s_tasks,
+  )
+  inspect(vt_tasks.frames().length() > 3, content="true")
+  inspect(vt_tasks.all_output().contains("◇  Compiled"), content="true")
+
+  // P0-2: with_spinner cancels task immediately on Ctrl+C (0x03)
+  let vt_ctrlc = @term.VirtualTerminal([b"\x03"], tty=true)
+  let s_ctrlc = @prompts.Session(term=vt_ctrlc, color_level=None)
+  let mut finished = false
+  let mut cancelled_err = false
+  @prompts.with_spinner(
+    "Slow task",
+    async fn(_) {
+      @async.sleep(300)
+      finished = true
+    },
+    cancel_message="Stopped by Ctrl+C",
+    session=s_ctrlc,
+  ) catch {
+    @term.TermError::EndOfInput => cancelled_err = true
+    _ => ()
+  }
+  inspect(finished, content="false")
+  inspect(cancelled_err, content="true")
+  inspect(
+    vt_ctrlc.all_output().contains("■  Stopped by Ctrl+C"),
+    content="true",
+  )
+
+  // P0-3: password async validate failure clears buffer when clear_on_error=true
+  let vt_pw = @term.VirtualTerminal([b"bad", b"\r", b"\r"], tty=true)
+  let s_pw = @prompts.Session(term=vt_pw, color_level=None)
+  let seen : Array[String] = []
+  let pw_res = @prompts.password(
+    "Token",
+    clear_on_error=true,
+    validate_async=fn(v) {
+      seen.push(v)
+      if seen.length() == 1 {
+        Some("Invalid token")
+      } else {
+        None
+      }
+    },
+    session=s_pw,
+  )
+  debug_inspect(pw_res, content="Submitted(\"\")")
+  debug_inspect(seen, content="[\"bad\", \"\"]")
+}
+
+///|
+async test "prompts P0 regressions: path_with default root & batched keys, note theme/wrap, log_message, Progress::fail" {
+  // P0-5a: path_with default root='.' lists non-dot entries
+  let vt_dot = @term.VirtualTerminal([b"\r"], tty=true)
+  let s_dot = @prompts.Session(term=vt_dot, color_level=None)
+  let r_dot = @prompts.path_with(
+    "Pick file",
+    exists=fn(p) { p == "." || p == "README.md" },
+    is_dir=fn(p) { p == "." },
+    list_dir=fn(_) { [@prompts.PathEntry("README.md", false)] },
+    session=s_dot,
+  )
+  debug_inspect(r_dot, content="Submitted(\"README.md\")")
+
+  // P0-5b: batched input "/s\r" refreshes options before Enter
+  let vt_batch = @term.VirtualTerminal([b"/s\r"], tty=true)
+  let s_batch = @prompts.Session(term=vt_batch, color_level=None)
+  let r_batch = @prompts.path_with(
+    "Pick path",
+    root="/app",
+    exists=fn(p) { p == "/app" || p == "/app/alpha" || p == "/app/src" },
+    is_dir=fn(p) { p == "/app" || p == "/app/src" },
+    list_dir=fn(_) {
+      [
+        @prompts.PathEntry("/app/alpha", false),
+        @prompts.PathEntry("/app/src", true),
+      ]
+    },
+    session=s_batch,
+  )
+  debug_inspect(r_batch, content="Submitted(\"/app/src\")")
+
+  // P0-8c: note() respects MinimalTheme even with with_guide=true, and wraps with cols & format when with_guide=false
+  let vt_min = @term.VirtualTerminal([], cols=24, tty=true)
+  let s_min = @prompts.Session(
+    term=vt_min,
+    theme=@core.MinimalTheme(),
+    color_level=None,
+    with_guide=true,
+  )
+  @prompts.note("Title", "hello", session=s_min)
+  inspect(vt_min.all_output().contains("╮"), content="false")
+
+  let vt_wrap = @term.VirtualTerminal([], cols=20, tty=true)
+  let s_wrap = @prompts.Session(
+    term=vt_wrap,
+    color_level=None,
+    with_guide=false,
+  )
+  @prompts.note(
+    "Box",
+    "012345678901234567890123456789",
+    format=fn(l) { ">> " + l },
+    session=s_wrap,
+  )
+  let wrapped_lines = vt_wrap.all_output().trim().split("\n").collect()
+  let mut max_line_w : Int32 = 0
+  for ln in wrapped_lines {
+    let w = @ansi.display_width(ln)
+    if w > max_line_w {
+      max_line_w = w
+    }
+  }
+  inspect(max_line_w <= 20, content="true")
+
+  // P0-8d: log_message with secondary_symbol keeps line 1 symbol as '│'
+  let vt_log = @term.VirtualTerminal([], tty=true)
+  let s_log = @prompts.Session(term=vt_log, color_level=None)
+  @prompts.log_message("first\nsecond", secondary_symbol=">", session=s_log)
+  inspect(vt_log.all_output(), content=">\n│  first\n>  second\n")
+
+  // P0-8e: Progress::fail() without message falls back to session.error_message
+  let vt_prog = @term.VirtualTerminal([], tty=false)
+  let s_prog = @prompts.Session(
+    term=vt_prog,
+    color_level=None,
+    error_message="CUSTOM_ERR",
+  )
+  let bar = @prompts.Progress(total=10, session=s_prog)
+  bar.start(message="Working")
+  bar.fail()
+  inspect(vt_prog.all_output().contains("CUSTOM_ERR"), content="true")
+}

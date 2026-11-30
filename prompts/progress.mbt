@@ -281,7 +281,14 @@ async fn Progress::finish(
   }
   let msg = match message {
     Some(m) => m.to_owned()
-    None => if status == 3 { self.session.cancel_message } else { self.message }
+    None =>
+      if status == 3 {
+        self.session.cancel_message
+      } else if status == 2 {
+        self.session.error_message
+      } else {
+        self.message
+      }
   }
   let line = self.render_bar_line(status, msg)
   try {

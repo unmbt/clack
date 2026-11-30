@@ -162,13 +162,12 @@ async fn[T] run_prompt_core(
             outcome = Some(res)
             break
           }
-          None => ()
+          None =>
+            match after_key {
+              Some(hook) => hook()
+              None => ()
+            }
         }
-      }
-
-      match after_key {
-        Some(hook) => hook()
-        None => ()
       }
 
       // Async validation hook on submit

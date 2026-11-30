@@ -396,7 +396,10 @@ test "InlineDiffRenderer & InlineDriver: expand/shrink, short-circuit, CJK wrap,
   )
   ignore(sdriver.start())
   let resized = sdriver.resize(40, 12)
-  inspect(resized.has_prefix("\r\u{001b}[2K"), content="true")
+  inspect(
+    resized.has_prefix("\u{001b}[5A\r\u{001b}[2K\u{001b}[J"),
+    content="true",
+  )
   let (_c, cancel_res) = sdriver.feed(b"\x03")
   debug_inspect(cancel_res, content="Some(Cancelled)")
   let _ = ctrl_c()
@@ -671,4 +674,87 @@ test "slice_viewport_lines, BodyView::CustomLines, and empty commit erase" {
     renderer.commit([], 40, sync_output=false),
     content="\u{001b}[1A\r\u{001b}[J",
   )
+}
+
+///|
+test "P0 regressions: PasswordModel async clear_on_error, DateModel Down/inline_error, End disabled, SelectKey, Theme error footer" {
+  // P0-3: PasswordModel::set_phase(Error(_)) honors clear_on_error
+  let pm = @core.PasswordModel("Secret", clear_on_error=true)
+  ignore(pm.on_key(ev(Char('a'))))
+  ignore(pm.on_key(ev(Char('b'))))
+  inspect(pm.value(), content="ab")
+  pm.set_phase(Error("Bad password"))
+  inspect(pm.value(), content="")
+
+  // P0-4: DateModel blank Down goes to max (12/31) and invalid digits trigger inline_error
+  let dm = @core.DateModel("Date", format=Ymd)
+  ignore(dm.on_key(ev(Right)))
+  ignore(dm.on_key(ev(Down)))
+  ignore(dm.on_key(ev(Right)))
+  ignore(dm.on_key(ev(Down)))
+  inspect(dm.formatted_value(), content="yyyy/12/31")
+
+  let dm_err = @core.DateModel("Date", format=Mdy)
+  ignore(dm_err.on_key(ev(Char('9'))))
+  ignore(dm_err.on_key(ev(Char('9'))))
+  let has_inline = match dm_err.view().body {
+    DateInput(inline_error=Some(msg), ..) =>
+      msg == "There are only 12 months in a year"
+    _ => false
+  }
+  inspect(has_inline, content="true")
+
+  // P0-6: End key skips trailing disabled options backward (never wraps to 0)
+  let opts = [
+    @core.SelectOption("a", "A"),
+    @core.SelectOption("b", "B"),
+    @core.SelectOption("c", "C", disabled=true),
+  ]
+  let sm = @core.SelectModel("S", opts)
+  ignore(sm.on_key(ev(End)))
+  inspect(sm.cursor(), content="1")
+  let mm = @core.MultiSelectModel("M", opts)
+  ignore(mm.on_key(ev(End)))
+  inspect(mm.cursor(), content="1")
+  let gm = @core.GroupMultiSelectModel(
+    "G",
+    [@core.GroupOption("Grp", opts)],
+    selectable_groups=false,
+  )
+  ignore(gm.on_key(ev(End)))
+  inspect(gm.cursor(), content="2")
+
+  // P0-7: SelectKeyModel matches first character of multi-char key & renders error footer
+  let sk = @core.SelectKeyModel("Confirm", [
+    @core.SelectKeyOption("yes", "yes", "Yes"),
+    @core.SelectKeyOption("no", "no", "No"),
+  ])
+  debug_inspect(sk.on_key(ev(Char('y'))), content="Some(Submitted(\"yes\"))")
+  let sk_dis = @core.SelectKeyModel("Empty", [
+    @core.SelectKeyOption("a", "a", "A", disabled=true),
+  ])
+  let clack = @core.ClackTheme()
+  let sk_out = clack
+    .render_frame(sk_dis.view(), @ansi.Styler(level=None), 80)
+    .join("\n")
+  inspect(sk_out.contains("No selectable options available"), content="true")
+
+  // P0-8a: Autocomplete error state uses yellow footer & bar_end (no cyan)
+  let ac = @core.AutocompleteModel(
+    "Pick",
+    [@core.SelectOption("ts", "TypeScript")],
+    validate=fn(_) { Some("Invalid") },
+  )
+  ignore(ac.on_key(ev(Enter)))
+  let ac_lines = clack.render_frame(ac.view(), @ansi.Styler(level=Ansi16), 80)
+  let tail = ac_lines[ac_lines.length() - 2] +
+    "\n" +
+    ac_lines[ac_lines.length() - 1]
+  inspect(tail.contains("\u{001b}[36m"), content="false")
+  inspect(tail.contains("\u{001b}[33m"), content="true")
+
+  // P0-8b: on_resize erases all previous physical rows
+  let r = @core.InlineDiffRenderer()
+  ignore(r.patch(["l1", "l2", "l3", "l4"], 80, sync_output=false))
+  inspect(r.on_resize(), content="\u{001b}[3A\r\u{001b}[2K\u{001b}[J")
 }

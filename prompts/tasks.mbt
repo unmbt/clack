@@ -16,29 +16,24 @@ pub fn Task::Task(
 }
 
 ///|
-/// Execute an array of tasks sequentially, wrapping each enabled task with a `Spinner`.
+/// Execute an array of tasks sequentially, wrapping each enabled task with an animated `Spinner`.
 pub async fn tasks(items : Array[Task], session? : Session) -> Unit {
   let s = resolve_session(session)
   for item in items {
     if !item.enabled {
       continue
     }
-    let spin = Spinner(session=s)
-    spin.start(item.title)
-    let mut done_ok = false
-    defer (if !done_ok {
-      if @async.is_being_cancelled() {
-        spin.cancel()
-      } else {
-        spin.fail()
-      }
-    })
-    let custom_msg = (item.run)(spin)
-    done_ok = true
-    let final_msg : StringView = match custom_msg {
-      Some(m) if m != "" => m
-      _ => item.title
-    }
-    spin.stop(message=final_msg)
+    with_spinner(
+      item.title,
+      async fn(spin) {
+        let custom_msg = (item.run)(spin)
+        let final_msg = match custom_msg {
+          Some(m) if m != "" => m
+          _ => item.title
+        }
+        spin.message(final_msg)
+      },
+      session=s,
+    )
   }
 }

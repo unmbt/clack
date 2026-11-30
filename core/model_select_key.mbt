@@ -133,10 +133,15 @@ pub fn[T] SelectKeyModel::on_key(
         if opt.disabled {
           continue
         }
+        let key_chars = opt.key.to_array()
+        if key_chars.is_empty() {
+          continue
+        }
+        let first_key = key_chars[0].to_string()
         let target = if self.case_sensitive {
-          opt.key
+          first_key
         } else {
-          opt.key.to_lower()
+          first_key.to_lower()
         }
         if target == cmp_pressed {
           self.cursor = i

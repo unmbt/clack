@@ -36,6 +36,18 @@ fn[T] find_enabled_cursor(
 }
 
 ///|
+fn[T] find_last_enabled_cursor(options : Array[SelectOption[T]]) -> Int32? {
+  let mut i = options.length() - 1
+  while i >= 0 {
+    if !options[i].disabled {
+      return Some(i)
+    }
+    i -= 1
+  }
+  None
+}
+
+///|
 /// Headless single-select prompt state machine with disabled-item skipping.
 pub struct SelectModel[T] {
   priv message : String
@@ -148,13 +160,11 @@ pub fn[T] SelectModel::on_key(
         Some(first) => self.cursor = first
         None => ()
       }
-    End => {
-      let last = self.options.length() - 1
-      match find_enabled_cursor(self.options, last, 0) {
+    End =>
+      match find_last_enabled_cursor(self.options) {
         Some(idx) => self.cursor = idx
         None => ()
       }
-    }
     Enter => {
       self.phase = Submitted
       return Some(Submitted(self.options[self.cursor].value))
