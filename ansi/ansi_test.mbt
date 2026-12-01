@@ -190,3 +190,19 @@ test "wrap_ansi & wrap_text_with_prefix: preserves SGR and prefixes" {
   )
   debug_inspect(prefixed, content="[\"◆  abcde\", \"└  fghij\"]")
 }
+
+///|
+test "wrapped_line_count: wide-char early wrap matches wrap_ansi row count (P0-2)" {
+  // cols=5, "aaaa中aa中" has display_width=10, but '中' wraps early twice -> 3 physical rows
+  inspect(@ansi.display_width("aaaa中aa中"), content="10")
+  inspect(@ansi.wrapped_line_count("aaaa中aa中", 5), content="3")
+  inspect(@ansi.wrap_ansi("aaaa中aa中", 5).length(), content="3")
+
+  // Styled wide-char line preserves exact row count
+  let s = @ansi.Styler()
+  let styled = s.dim("aaaa中aa中")
+  inspect(@ansi.wrapped_line_count(styled, 5), content="3")
+
+  // Embedded newline increments physical rows
+  inspect(@ansi.wrapped_line_count("ab\ncd", 10), content="2")
+}

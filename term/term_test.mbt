@@ -101,3 +101,26 @@ async test "CallbackTerminal: push_text, set_size, Esc 20ms disambiguation, and 
     content="\u{001b}[?2004l\u{001b}[?25h\u{001b}[?2026l",
   )
 }
+
+///|
+async test "CallbackTerminal: wait_resize wakes on set_size and coalesces burst resizes (P0-1)" {
+  let ct = @term.CallbackTerminal(on_write=fn(_) { () }, cols=80, rows=24)
+  // Burst of rapid resizes should coalesce to the latest (cols, rows)
+  ct.set_size(60, 20)
+  ct.set_size(40, 12)
+  ct.set_size(32, 10)
+  debug_inspect(ct.wait_resize(), content="Some((32, 10))")
+
+  // Live async wakeup from another task
+  let received : Ref[(Int32, Int32)?] = Ref(None)
+  @async.with_task_group(group => {
+    group.spawn_bg(async fn() { received.val = ct.wait_resize() })
+    @async.sleep(10)
+    ct.set_size(32, 8)
+  })
+  debug_inspect(received.val, content="Some((32, 8))")
+
+  // Closing terminal terminates wait_resize with None
+  ct.close()
+  debug_inspect(ct.wait_resize(), content="None")
+}

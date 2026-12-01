@@ -6,12 +6,8 @@ import {
 
 #cfg(any(target="native", target="wasm"))
 import {
-  "moonbitlang/core/async/stdio",
-}
-
-#cfg(target="wasm")
-import {
   "moonbitlang/core/async",
+  "moonbitlang/core/async/stdio",
 }
 
 import {

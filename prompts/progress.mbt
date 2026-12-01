@@ -164,7 +164,7 @@ async fn Progress::render_current(
     let cols = if raw_cols > 0 { raw_cols } else { 80 }
     let prefix = if cols != self.prev_cols {
       self.prev_cols = cols
-      self.renderer.on_resize()
+      self.renderer.on_resize(new_cols=cols)
     } else {
       ""
     }
@@ -352,7 +352,7 @@ async fn Progress::finish(
       let (raw_cols, _) = self.session.term.size()
       let cols = if raw_cols > 0 { raw_cols } else { 80 }
       let prefix = if cols != self.prev_cols {
-        self.renderer.on_resize()
+        self.renderer.on_resize(new_cols=cols)
       } else {
         ""
       }

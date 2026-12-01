@@ -882,3 +882,22 @@ test "P1 regressions: Date smart entry/bounds/keys, MultiLine double-Enter/Tab, 
   inspect(minimal.render_outro("Done", plain).has_suffix("\n"), content="true")
   inspect(minimal.render_cancel("Bye", plain).has_suffix("\n"), content="true")
 }
+
+///|
+test "InlineDiffRenderer: moves up exact physical rows after CJK early wrap (P0-2)" {
+  let renderer = @core.InlineDiffRenderer()
+  // "aaaa中aa中" occupies 3 physical rows at cols=5 -> must move up 2 rows (\x1b[2A)
+  ignore(renderer.patch(["aaaa中aa中"], 5, sync_output=false))
+  inspect(
+    renderer.patch(["ok"], 5, sync_output=false),
+    content="\u{001b}[2A\r\u{001b}[Jok",
+  )
+
+  // P0-1 reflow: 2 lines of width 10 rendered at cols=20 (2 rows) reflow into 4 rows when narrowed to cols=5
+  let r2 = @core.InlineDiffRenderer()
+  ignore(r2.patch(["0123456789", "abcdefghij"], 20, sync_output=false))
+  inspect(
+    r2.on_resize(new_cols=5),
+    content="\u{001b}[3A\r\u{001b}[2K\u{001b}[J",
+  )
+}

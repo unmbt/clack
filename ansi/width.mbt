@@ -165,15 +165,45 @@ pub fn display_width(input : StringView) -> Int32 {
 
 ///|
 /// Compute physical terminal rows occupied by a single line under terminal width `cols`
-/// (respecting VT100 delayed-wrap: width == cols occupies exactly 1 row).
+/// (respecting VT100 delayed-wrap and early wrapping of wide characters at line end).
 pub fn wrapped_line_count(line : StringView, cols : Int32) -> Int32 {
-  let effective_cols : Int32 = if cols < 1 { 1 } else { cols }
-  let w = display_width(line)
-  if w <= effective_cols {
-    1
-  } else {
-    (w + effective_cols - 1) / effective_cols
+  let limit : Int32 = if cols < 1 { 1 } else { cols }
+  let chars = line.to_owned().to_array()
+  let len = chars.length()
+  if len == 0 {
+    return 1
   }
+  let mut rows : Int32 = 1
+  let mut col : Int32 = 0
+  let mut i : Int32 = 0
+  let mut join_next = false
+  let mut prev_reg = false
+  while i < len {
+    let ch = chars[i]
+    if ch == '\u{001b}' {
+      i = skip_ansi_escape(chars, i)
+      prev_reg = false
+      continue
+    }
+    if ch == '\n' {
+      rows += 1
+      col = 0
+      join_next = false
+      prev_reg = false
+      i += 1
+      continue
+    }
+    let (cw, nj, pr) = step_cell_width(chars, i, col, join_next, prev_reg)
+    if cw > 0 && col > 0 && col + cw > limit {
+      rows += 1
+      col = 0
+    }
+    col += cw
+    join_next = nj
+    prev_reg = pr
+    i += 1
+  }
+  rows
 }
 
 ///|

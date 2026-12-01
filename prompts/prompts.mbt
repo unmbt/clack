@@ -59,13 +59,13 @@ async fn[T] run_prompt_core(
   let term = s.term
   let sync_out = term.is_tty()
   term.enter_raw_mode()
-  term.write_str(SEQ_ENTER_INTERACTIVE)
   defer (try {
     term.write_final(SEQ_LEAVE_INTERACTIVE)
     term.leave_raw_mode()
   } catch {
     _ => ()
   })
+  term.write_str(SEQ_ENTER_INTERACTIVE)
 
   let renderer = @core.InlineDiffRenderer()
   let decoder = @core.KeyDecoder()
@@ -91,7 +91,7 @@ async fn[T] run_prompt_core(
     term.write_str(first_patch)
   }
 
-  let redraw : async () -> Unit noraise = async fn() noraise {
+  async fn render_frame(commit : Bool) -> Unit raise @term.TermError {
     render_lock.acquire()
     defer render_lock.release()
     if finished.val {
@@ -100,20 +100,44 @@ async fn[T] run_prompt_core(
     let (cur_cols_raw, cur_rows_raw) = term.size()
     let cur_cols = if cur_cols_raw > 0 { cur_cols_raw } else { 80 }
     let cur_rows = if cur_rows_raw > 0 { cur_rows_raw } else { 24 }
-    let resized = cur_cols != prev_cols.val
+    let resized = cur_cols != prev_cols.val || cur_rows != prev_rows.val
     prev_cols.val = cur_cols
     prev_rows.val = cur_rows
     let lines = render_spec_lines(s, (adapter.view)(), cur_cols, cur_rows)
-    let prefix = if resized { renderer.on_resize() } else { "" }
-    let patched = prefix + renderer.patch(lines, cur_cols, sync_output=sync_out)
-    if patched != "" {
-      term.write_str(patched) catch {
-        _ => ()
+    let prefix = if resized {
+      renderer.on_resize(new_cols=cur_cols)
+    } else {
+      ""
+    }
+    if commit {
+      finished.val = true
+      let committed = prefix +
+        renderer.commit(lines, cur_cols, sync_output=sync_out)
+      term.write_str(committed)
+    } else {
+      let patched = prefix +
+        renderer.patch(lines, cur_cols, sync_output=sync_out)
+      if patched != "" {
+        term.write_str(patched)
       }
     }
   }
 
+  let redraw : async () -> Unit noraise = async fn() noraise {
+    render_frame(false) catch {
+      _ => ()
+    }
+  }
+
   @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, allow_failure=true, async fn() {
+      for ;; {
+        match term.wait_resize() {
+          Some(_) => redraw()
+          None => break
+        }
+      }
+    })
     for ;; {
       let events : Array[@core.KeyEvent] = if decoder.has_pending_escape() {
         match read_bytes_with_timeout(term, 20) {
@@ -148,13 +172,6 @@ async fn[T] run_prompt_core(
         }
       }
 
-      let (cur_cols_raw, cur_rows_raw) = term.size()
-      let cur_cols = if cur_cols_raw > 0 { cur_cols_raw } else { 80 }
-      let cur_rows = if cur_rows_raw > 0 { cur_rows_raw } else { 24 }
-      let resized = cur_cols != prev_cols.val
-      prev_cols.val = cur_cols
-      prev_rows.val = cur_rows
-
       let mut outcome : @core.PromptOutcome[T]? = None
       for ev in events {
         match (adapter.on_key)(ev, allow_back) {
@@ -177,42 +194,14 @@ async fn[T] run_prompt_core(
             Some(sp) => sp(Validating)
             None => ()
           }
-          render_lock.acquire()
-          let val_lines = render_spec_lines(
-            s,
-            (adapter.view)(),
-            prev_cols.val,
-            prev_rows.val,
-          )
-          let prefix = if resized { renderer.on_resize() } else { "" }
-          let val_patch = prefix +
-            renderer.patch(val_lines, prev_cols.val, sync_output=sync_out)
-          if val_patch != "" {
-            term.write_str(val_patch)
-          }
-          render_lock.release()
+          render_frame(false)
           match run_async_validator(vfn, val) {
             Some(err_msg) => {
               match set_phase {
                 Some(sp) => sp(Error(err_msg))
                 None => ()
               }
-              render_lock.acquire()
-              let err_lines = render_spec_lines(
-                s,
-                (adapter.view)(),
-                prev_cols.val,
-                prev_rows.val,
-              )
-              let err_patch = renderer.patch(
-                err_lines,
-                prev_cols.val,
-                sync_output=sync_out,
-              )
-              if err_patch != "" {
-                term.write_str(err_patch)
-              }
-              render_lock.release()
+              render_frame(false)
               continue
             }
             None =>
@@ -225,33 +214,13 @@ async fn[T] run_prompt_core(
         _ => ()
       }
 
-      render_lock.acquire()
-      let lines = render_spec_lines(
-        s,
-        (adapter.view)(),
-        prev_cols.val,
-        prev_rows.val,
-      )
       match outcome {
         Some(res) => {
-          finished.val = true
-          let prefix = if resized { renderer.on_resize() } else { "" }
-          let committed = prefix +
-            renderer.commit(lines, prev_cols.val, sync_output=sync_out)
-          term.write_str(committed)
-          render_lock.release()
+          render_frame(true)
           final_outcome.val = Some(res)
           break
         }
-        None => {
-          let prefix = if resized { renderer.on_resize() } else { "" }
-          let patched = prefix +
-            renderer.patch(lines, prev_cols.val, sync_output=sync_out)
-          if patched != "" {
-            term.write_str(patched)
-          }
-          render_lock.release()
-        }
+        None => render_frame(false)
       }
 
       match on_background {

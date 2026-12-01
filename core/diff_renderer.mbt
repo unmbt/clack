@@ -106,13 +106,24 @@ pub fn InlineDiffRenderer::commit(
 }
 
 ///|
-pub fn InlineDiffRenderer::on_resize(self : InlineDiffRenderer) -> String {
+pub fn InlineDiffRenderer::on_resize(
+  self : InlineDiffRenderer,
+  new_cols? : Int32,
+) -> String {
   if !self.has_rendered {
     return ""
   }
+  // When terminal width changes, modern terminals (Windows Terminal, iTerm2,
+  // Ghostty, xterm.js, etc.) reflow previously printed lines at `new_cols`.
+  // Re-measure `prev_lines` at `new_cols` so cursor-up reaches the real top row.
+  let rows_to_erase : Int32 = match new_cols {
+    Some(c) if c > 0 && !self.prev_lines.is_empty() =>
+      total_physical_rows(self.prev_lines, c)
+    _ => self.prev_physical_rows
+  }
   let buf = StringBuilder()
-  if self.prev_physical_rows > 1 {
-    let up = self.prev_physical_rows - 1
+  if rows_to_erase > 1 {
+    let up = rows_to_erase - 1
     buf.write_string("\u{001b}[\{up}A")
   }
   buf.write_string("\r\u{001b}[2K\u{001b}[J")

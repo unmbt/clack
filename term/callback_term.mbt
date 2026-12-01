@@ -3,6 +3,7 @@
 /// embedded host event loops, and async cancellation tests.
 pub struct CallbackTerminal {
   priv input_queue : @aqueue.Queue[Bytes?]
+  priv resize_queue : @aqueue.Queue[(Int32, Int32)?]
   priv on_write : (StringView) -> Unit
   priv mut cols : Int32
   priv mut rows : Int32
@@ -21,6 +22,7 @@ pub fn CallbackTerminal::CallbackTerminal(
 ) -> CallbackTerminal {
   {
     input_queue: @aqueue.Queue(kind=Unbounded),
+    resize_queue: @aqueue.Queue(kind=Unbounded),
     on_write,
     cols: if cols > 0 {
       cols
@@ -62,13 +64,24 @@ pub fn CallbackTerminal::set_size(
   cols : Int32,
   rows : Int32,
 ) -> Unit {
-  self.cols = if cols > 0 { cols } else { 1 }
-  self.rows = if rows > 0 { rows } else { 1 }
+  let next_cols : Int32 = if cols > 0 { cols } else { 1 }
+  let next_rows : Int32 = if rows > 0 { rows } else { 1 }
+  let changed = next_cols != self.cols || next_rows != self.rows
+  self.cols = next_cols
+  self.rows = next_rows
+  if changed {
+    ignore(self.resize_queue.try_put(Some((next_cols, next_rows)))) catch {
+      _ => ()
+    }
+  }
 }
 
 ///|
 pub fn CallbackTerminal::close(self : CallbackTerminal) -> Unit {
   ignore(self.input_queue.try_put(None)) catch {
+    _ => ()
+  }
+  ignore(self.resize_queue.try_put(None)) catch {
     _ => ()
   }
 }
@@ -121,6 +134,26 @@ pub impl Terminal for CallbackTerminal with fn write_final(self, data) {
 }
 
 ///|
+pub impl Terminal for CallbackTerminal with fn wait_resize(self) {
+  let first = self.resize_queue.get() catch { _ => return None }
+  match first {
+    None => None
+    Some(init_sz) => {
+      // Coalesce burst resize events during rapid window dragging
+      let mut latest = init_sz
+      for ;; {
+        match (self.resize_queue.try_get() catch { _ => None }) {
+          Some(Some(next_sz)) => latest = next_sz
+          Some(None) => return None
+          None => break
+        }
+      }
+      Some(latest)
+    }
+  }
+}
+
+///|
 pub extend CallbackTerminal with Terminal::{
   is_tty,
   size,
@@ -130,4 +163,5 @@ pub extend CallbackTerminal with Terminal::{
   read_bytes,
   write_str,
   write_final,
+  wait_resize,
 }

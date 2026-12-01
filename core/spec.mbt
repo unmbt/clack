@@ -416,6 +416,7 @@ declare pub fn InlineDiffRenderer::commit(
 ///|
 declare pub fn InlineDiffRenderer::on_resize(
   self : InlineDiffRenderer,
+  new_cols? : Int32,
 ) -> String
 
 ///|

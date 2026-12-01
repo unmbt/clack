@@ -14,6 +14,9 @@ extern "C" fn clack_tty_cols_ffi() -> Int32 = "clack_tty_cols"
 extern "C" fn clack_tty_rows_ffi() -> Int32 = "clack_tty_rows"
 
 ///|
+extern "C" fn clack_tty_take_resized_ffi() -> Int32 = "clack_tty_take_resized"
+
+///|
 #borrow(buf)
 extern "C" fn clack_tty_write_utf8_ffi(buf : FixedArray[Byte], len : Int32) = "clack_tty_write_utf8"
 
@@ -97,6 +100,41 @@ pub impl Terminal for NativeTerminal with fn write_str(_self, data) {
 pub impl Terminal for NativeTerminal with fn write_final(_self, data) {
   // Synchronous C write guarantees cleanup completes even during task cancellation
   native_write_sync(data)
+}
+
+///|
+pub impl Terminal for NativeTerminal with fn wait_resize(self) {
+  let mut last_cols = clack_tty_cols_ffi()
+  let mut last_rows = clack_tty_rows_ffi()
+  for ;; {
+    @async.sleep(50)
+    if !self.raw_active {
+      return None
+    }
+    let mut cur_cols = clack_tty_cols_ffi()
+    let mut cur_rows = clack_tty_rows_ffi()
+    let sig_resized = clack_tty_take_resized_ffi() != 0
+    if sig_resized || cur_cols != last_cols || cur_rows != last_rows {
+      // Wait for rapid drag-resize jitter to settle before redrawing
+      for ;; {
+        @async.sleep(80)
+        if !self.raw_active {
+          return None
+        }
+        let next_cols = clack_tty_cols_ffi()
+        let next_rows = clack_tty_rows_ffi()
+        let next_sig = clack_tty_take_resized_ffi() != 0
+        if !next_sig && next_cols == cur_cols && next_rows == cur_rows {
+          break
+        }
+        cur_cols = next_cols
+        cur_rows = next_rows
+      }
+      last_cols = cur_cols
+      last_rows = cur_rows
+      return Some((cur_cols, cur_rows))
+    }
+  }
 }
 
 ///|

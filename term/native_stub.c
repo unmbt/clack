@@ -156,6 +156,10 @@ int clack_tty_rows(void) {
   return 24;
 }
 
+int clack_tty_take_resized(void) {
+  return 0;
+}
+
 void clack_tty_write_utf8(const uint8_t *buf, int len) {
   if (buf == NULL || len <= 0) return;
   HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -187,13 +191,21 @@ void clack_tty_write_utf8(const uint8_t *buf, int len) {
 #else /* POSIX */
 
 #include <errno.h>
+#include <signal.h>
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
-static int g_clack_raw_active = 0;
+static volatile sig_atomic_t g_clack_raw_active = 0;
+static volatile sig_atomic_t g_clack_resized = 0;
 static int g_clack_atexit_registered = 0;
+static int g_clack_signals_installed = 0;
 static struct termios g_clack_orig_termios;
+static struct sigaction g_clack_orig_sigterm;
+static struct sigaction g_clack_orig_sighup;
+static struct sigaction g_clack_orig_sigint;
+static struct sigaction g_clack_orig_sigquit;
+static struct sigaction g_clack_orig_sigwinch;
 
 static void clack_tty_restore_atexit(void) {
   if (!g_clack_raw_active) return;
@@ -202,6 +214,51 @@ static void clack_tty_restore_atexit(void) {
   (void)ignored;
   tcsetattr(STDIN_FILENO, TCSAFLUSH, &g_clack_orig_termios);
   g_clack_raw_active = 0;
+}
+
+static void clack_tty_sigwinch_handler(int sig) {
+  (void)sig;
+  g_clack_resized = 1;
+}
+
+static void clack_tty_fatal_signal_handler(int sig) {
+  clack_tty_restore_atexit();
+  struct sigaction dfl;
+  dfl.sa_handler = SIG_DFL;
+  sigemptyset(&dfl.sa_mask);
+  dfl.sa_flags = 0;
+  sigaction(sig, &dfl, NULL);
+  raise(sig);
+}
+
+static void clack_tty_install_signals(void) {
+  if (g_clack_signals_installed) return;
+  struct sigaction sa_fatal;
+  sa_fatal.sa_handler = clack_tty_fatal_signal_handler;
+  sigemptyset(&sa_fatal.sa_mask);
+  sa_fatal.sa_flags = 0;
+  sigaction(SIGTERM, &sa_fatal, &g_clack_orig_sigterm);
+  sigaction(SIGHUP, &sa_fatal, &g_clack_orig_sighup);
+  sigaction(SIGINT, &sa_fatal, &g_clack_orig_sigint);
+  sigaction(SIGQUIT, &sa_fatal, &g_clack_orig_sigquit);
+
+  struct sigaction sa_winch;
+  sa_winch.sa_handler = clack_tty_sigwinch_handler;
+  sigemptyset(&sa_winch.sa_mask);
+  sa_winch.sa_flags = SA_RESTART;
+  sigaction(SIGWINCH, &sa_winch, &g_clack_orig_sigwinch);
+
+  g_clack_signals_installed = 1;
+}
+
+static void clack_tty_restore_signals(void) {
+  if (!g_clack_signals_installed) return;
+  sigaction(SIGTERM, &g_clack_orig_sigterm, NULL);
+  sigaction(SIGHUP, &g_clack_orig_sighup, NULL);
+  sigaction(SIGINT, &g_clack_orig_sigint, NULL);
+  sigaction(SIGQUIT, &g_clack_orig_sigquit, NULL);
+  sigaction(SIGWINCH, &g_clack_orig_sigwinch, NULL);
+  g_clack_signals_installed = 0;
 }
 
 int clack_tty_is_tty(void) {
@@ -219,16 +276,27 @@ int clack_tty_enter_raw(void) {
   raw.c_cc[VMIN] = 1;
   raw.c_cc[VTIME] = 0;
   if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw) != 0) return -1;
+  g_clack_resized = 0;
   g_clack_raw_active = 1;
   if (!g_clack_atexit_registered) {
     atexit(clack_tty_restore_atexit);
     g_clack_atexit_registered = 1;
   }
+  clack_tty_install_signals();
   return 0;
 }
 
 int clack_tty_leave_raw(void) {
   clack_tty_restore_atexit();
+  clack_tty_restore_signals();
+  return 0;
+}
+
+int clack_tty_take_resized(void) {
+  if (g_clack_resized) {
+    g_clack_resized = 0;
+    return 1;
+  }
   return 0;
 }
 

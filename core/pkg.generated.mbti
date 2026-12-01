@@ -154,7 +154,7 @@ pub struct InlineDiffRenderer {
 }
 pub fn InlineDiffRenderer::InlineDiffRenderer() -> Self
 pub fn InlineDiffRenderer::commit(Self, Array[String], Int32, sync_output~ : Bool) -> String
-pub fn InlineDiffRenderer::on_resize(Self) -> String
+pub fn InlineDiffRenderer::on_resize(Self, new_cols? : Int32) -> String
 pub fn InlineDiffRenderer::patch(Self, Array[String], Int32, sync_output~ : Bool) -> String
 pub fn InlineDiffRenderer::reset(Self) -> Unit
 

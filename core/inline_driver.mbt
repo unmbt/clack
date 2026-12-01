@@ -125,7 +125,7 @@ pub fn[T] InlineDriver::resize(
   if self.finished {
     return ""
   }
-  let clear = self.renderer.on_resize()
+  let clear = self.renderer.on_resize(new_cols=self.cols)
   let lines = self.render_frame_lines()
   clear + self.renderer.patch(lines, self.cols, sync_output=self.sync_output)
 }

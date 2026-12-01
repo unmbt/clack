@@ -179,7 +179,7 @@ pub async fn Spinner::tick(self : Spinner) -> Unit raise @term.TermError {
   let cols = if raw_cols > 0 { raw_cols } else { 80 }
   let prefix = if cols != self.prev_cols {
     self.prev_cols = cols
-    self.renderer.on_resize()
+    self.renderer.on_resize(new_cols=cols)
   } else {
     ""
   }
@@ -335,7 +335,7 @@ async fn Spinner::finish(
       let (raw_cols, _) = self.session.term.size()
       let cols = if raw_cols > 0 { raw_cols } else { 80 }
       let prefix = if cols != self.prev_cols {
-        self.renderer.on_resize()
+        self.renderer.on_resize(new_cols=cols)
       } else {
         ""
       }
@@ -415,13 +415,8 @@ pub async fn[T] with_spinner(
     cancel_message?=cancel_message.map(fn(m) { m.to_owned() }),
     error_message?=error_message.map(fn(m) { m.to_owned() }),
   )
-  spin.start(message)
   let animated = spin.is_animated()
-  if animated {
-    s.term.enter_raw_mode() catch {
-      _ => ()
-    }
-  }
+  let mut raw_entered = false
   let mut completed_ok = false
   let mut ctrl_c_cancelled = false
   defer {
@@ -435,10 +430,21 @@ pub async fn[T] with_spinner(
     if animated {
       try {
         s.term.write_final("\u{001b}[?25h\u{001b}[?2026l")
-        s.term.leave_raw_mode()
+        if raw_entered {
+          s.term.leave_raw_mode()
+        }
       } catch {
         _ => ()
       }
+    }
+  }
+  spin.start(message)
+  if animated {
+    try {
+      s.term.enter_raw_mode()
+      raw_entered = true
+    } catch {
+      _ => ()
     }
   }
   let result_ref : Ref[T?] = Ref(None)

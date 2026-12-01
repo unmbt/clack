@@ -643,3 +643,110 @@ async test "prompts P1 regressions: value-based options, Spinner CI/on_cancel, P
   inspect(tl_out.contains("discarded-line"), content="false")
   inspect(tl_out.contains("◆  All built\n│\n│  Group A"), content="true")
 }
+
+///|
+priv struct FailingInitWriteTerminal {
+  mut raw_mode : Bool
+  mut leave_called : Bool
+}
+
+///|
+impl @term.Terminal for FailingInitWriteTerminal with fn is_tty(_self) {
+  true
+}
+
+///|
+impl @term.Terminal for FailingInitWriteTerminal with fn size(_self) {
+  (80, 24)
+}
+
+///|
+impl @term.Terminal for FailingInitWriteTerminal with fn env_get(_self, _key) {
+  None
+}
+
+///|
+impl @term.Terminal for FailingInitWriteTerminal with fn enter_raw_mode(self) {
+  self.raw_mode = true
+}
+
+///|
+impl @term.Terminal for FailingInitWriteTerminal with fn leave_raw_mode(self) {
+  self.raw_mode = false
+  self.leave_called = true
+}
+
+///|
+impl @term.Terminal for FailingInitWriteTerminal with fn read_bytes(_self) {
+  None
+}
+
+///|
+impl @term.Terminal for FailingInitWriteTerminal with fn write_str(_self, _data) {
+  raise @term.TermError::IoFailure("init write failed")
+}
+
+///|
+impl @term.Terminal for FailingInitWriteTerminal with fn write_final(
+  _self,
+  _data,
+) {
+  ()
+}
+
+///|
+async test "prompts P0-1 & P0-3 regressions: active resize wakeup (cols & rows) and init write_str defer cleanup" {
+  // P0-1a: idle resize on CallbackTerminal triggers immediate redraw without any keypress
+  let frames : Array[String] = []
+  let ct = @term.CallbackTerminal(
+    on_write=chunk => frames.push(chunk.to_owned()),
+    cols=80,
+    rows=24,
+    tty=true,
+  )
+  let s = @prompts.Session(term=ct, color_level=None)
+  let opts = [
+    @core.SelectOption("a", "Alpha"),
+    @core.SelectOption("b", "Beta"),
+    @core.SelectOption("c", "Gamma"),
+    @core.SelectOption("d", "Delta"),
+    @core.SelectOption("e", "Epsilon"),
+    @core.SelectOption("f", "Zeta"),
+  ]
+  @async.with_task_group(group => {
+    group.spawn_bg(async fn() {
+      ignore(@prompts.select("Pick", opts, session=s)) catch {
+        _ => ()
+      }
+    })
+    @async.sleep(15)
+    let before_resize = frames.length()
+    // Shrink ONLY rows (cols stays 80) -> must immediately wake up and emit on_resize clear
+    ct.set_size(80, 7)
+    @async.sleep(25)
+    let after_rows_resize = frames.length()
+    inspect(after_rows_resize > before_resize, content="true")
+    let mut saw_clear = false
+    for i in before_resize..<after_rows_resize {
+      if frames[i].contains("\r\u{001b}[2K") {
+        saw_clear = true
+      }
+    }
+    inspect(saw_clear, content="true")
+    ct.push_text("\u{0003}")
+  })
+
+  // P0-3: write_str failure right after enter_raw_mode must still restore raw mode via defer
+  let ft : FailingInitWriteTerminal = { raw_mode: false, leave_called: false, }
+  let fs = @prompts.Session(term=ft, color_level=None)
+  let failed = try {
+    ignore(@prompts.text("Name", session=fs))
+    false
+  } catch {
+    @term.TermError::IoFailure(_) => true
+    _ => false
+  }
+  inspect(failed, content="true")
+  inspect(ft.raw_mode, content="false")
+  inspect(ft.leave_called, content="true")
+}

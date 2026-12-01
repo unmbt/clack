@@ -32,6 +32,7 @@ pub fn CallbackTerminal::push_text(Self, StringView) -> Unit
 pub async fn CallbackTerminal::read_bytes(Self) -> Bytes? raise TermError
 pub fn CallbackTerminal::set_size(Self, Int32, Int32) -> Unit
 pub fn CallbackTerminal::size(Self) -> (Int32, Int32)
+pub async fn CallbackTerminal::wait_resize(Self) -> (Int32, Int32)?
 pub async fn CallbackTerminal::write_final(Self, StringView) -> Unit nocancel
 pub async fn CallbackTerminal::write_str(Self, StringView) -> Unit raise TermError
 pub impl Terminal for CallbackTerminal
@@ -79,4 +80,5 @@ pub(open) trait Terminal {
   async fn read_bytes(Self) -> Bytes? raise TermError
   async fn write_str(Self, StringView) -> Unit raise TermError
   async fn write_final(Self, StringView) -> Unit nocancel
+  async fn wait_resize(Self) -> (Int32, Int32)? = _
 }

@@ -25,6 +25,12 @@ pub(open) trait Terminal {
   async fn read_bytes(Self) -> Bytes? raise TermError
   async fn write_str(Self, data : StringView) -> Unit raise TermError
   async fn write_final(Self, data : StringView) -> Unit nocancel
+  async fn wait_resize(Self) -> (Int32, Int32)? = _
+}
+
+///|
+impl Terminal with fn wait_resize(_self) {
+  None
 }
 
 ///|
