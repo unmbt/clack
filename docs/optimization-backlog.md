@@ -80,6 +80,21 @@
     - C 侧 `g_clack_raw_active` 为布尔开关，嵌套或多实例 `NativeTerminal` 可能导致提前退出 raw mode。
   - **改进建议**：C FFI 直接 `#borrow(buf)` 接收 `Bytes`（`const uint8_t *`）消除拷贝；将 `g_clack_raw_active` 改为引用计数（`g_clack_raw_depth`）。
 
+- [ ] **P1-4：评估接入标准库 `moonbitlang/core/async/tty` 解决 Native 底层痛点**
+  - **涉及位置**：`term/moon.pkg`、`term/term_native.mbt`、`term/native_stub.c`、`prompts/prompts.mbt`
+  - **背景**：工具链升级至 `moon 0.1.20261126` 后，标准库已内置 `moonbitlang/core/async/tty`（零第三方依赖、与 `core/async` 共享事件循环，并已被 `moonbit-community/tty` 验证可实现 Native 零 C stub）。
+  - **可解决的现有痛点**：
+    1. **彻底消除 50ms 轮询 `resize` 与 Windows 无事件短板**：替换 `term_native.mbt` 中 `NativeTerminal::wait_resize` 的 `@async.sleep(50)` 轮询以及 Windows 下 `clack_tty_take_resized_ffi()` 恒返回 `0` 的现状，直接使用 `core/async/tty` 的事件驱动 `wait_resize()`（Unix `SIGWINCH` 唤醒事件循环，Windows 通过 `ReadConsoleInputJob` 原生接收 `WINDOW_BUFFER_SIZE_EVENT`）。
+    2. **Windows 真可取消的原始控制台读取与代理对处理**：替代当前基于 `@stdio.stdin.read()` 的读取路径，由标准库 `ReadConsoleInputJob` 提供带取消句柄的原生控制台输入读取和 UTF-16 代理对拼合。
+    3. **大幅缩减甚至移除 `term/native_stub.c`（333 行跨平台 C 代码）**：省去自行维护 termios、`ioctl(TIOCGWINSZ)`、`SIGWINCH`、Win32 `ConsoleMode` 与 `WriteConsoleW` 的维护负担，并自然收敛 `P1-3` 的 FFI 拷贝与单实例状态问题。
+    4. **内置事件循环退出自动恢复**：`core/async/tty` 在事件循环退出钩子中自动恢复首次 `open()` 保存的终端状态。
+  - **切换前需权衡的约束与前置条件**：
+    1. **`is_tty` 语义差异与上游依赖**：`core/async/tty::open()` 直接打开控制终端（`/dev/tty` 或 `CONIN$`/`CONOUT$`），在 `stdout` 被管道重定向时仍可能打开成功，无法直接替代 `isatty(stdin) && isatty(stdout)` 触发 `NonInteractivePolicy`。需先向上游 `moonbitlang/core/async` 推进暴露 `stdio` 内部已有的 `IoHandle::kind() == Console` / `is_tty()` 能力（或在过渡期仅保留极小的 `isatty` stub）。
+    2. **Windows `ENABLE_QUICK_EDIT_MODE` 取舍**：`core/async/tty` 的 `make_raw()` 会清除 `ENABLE_QUICK_EDIT_MODE`（ADR-004 中 `clack` 为内联选字复制刻意保留了该标志），需评估是否接受该行为变化。
+    3. **原始模式下的换行行为**：`core/async/tty` 关闭 POSIX `OPOST` 并开启 Windows `DISABLE_NEWLINE_AUTO_RETURN`；`InlineDiffRenderer` 已统一输出 `\r\n`，但需逐项审计原始模式期间的所有 `prompts`/`spinner` 输出路径确保无裸 `\n`。
+    4. **异常退出时的 VT 私有模式清理**：`core/async/tty` 退出钩子仅恢复 termios / ConsoleMode，不会发送 `\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?2026l`，需确保 MoonBit 侧 `defer` + `nocancel` 清理覆盖全部取消路径。
+  - **验收标准**：在 Windows 实机（中文 IME、拖拽缩放窗口、管道重定向）与 Linux/macOS PTY 下验证零轮询 `resize`、`with_timeout` 取消以及非交互降级均行为正确，且 `clack` 保持零第三方依赖与全四目标构建通过。
+
 ---
 
 ### P2：架构一致性与可维护性
