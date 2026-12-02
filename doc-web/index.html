@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>unmbt/clack — 一脉导轨，交互成诗</title>
+    <meta
+      name="description"
+      content="一脉导轨，交互成诗 — 零外部依赖的 MoonBit 流式交互提示、多步骤向导与自定义 TUI 工具箱文档官网。"
+    />
+    <meta property="og:title" content="unmbt/clack — Zero-Dependency CLI Prompts & Custom TUIs for MoonBit" />
+    <meta
+      property="og:description"
+      content="零外部依赖、全端兼容（Native / JS / Wasm / Wasm-GC）的 MoonBit 流式 CLI 交互提示、多步骤向导与自定义 TUI 工具箱，内置 Clack 与 Minimal 双主题。"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#FAFAFC" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#08090E" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B0D14'/%3E%3Cpath d='M16 7l7 9-7 9-7-9z' fill='none' stroke='%23A5B4FC' stroke-width='2.4' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='16' r='2.6' fill='%23A5B4FC'/%3E%3C/svg%3E" />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('clack-theme');
+          var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = pref === 'dark' || (pref !== 'light' && systemDark);
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#FAFAFC] text-[#11131B] dark:bg-[#08090E] dark:text-[#EEF0F7] antialiased selection:bg-indigo-500/20 selection:text-indigo-700 dark:selection:text-indigo-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
