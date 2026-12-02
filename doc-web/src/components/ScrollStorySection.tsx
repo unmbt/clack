@@ -17,47 +17,47 @@ interface StoryChapter {
 const CHAPTERS: StoryChapter[] = [
   {
     index: '01.',
-    title: '一套代码，双主题美学开箱即用',
+    title: '内置两种风格，随时切换',
     command: 'ClackTheme · MinimalTheme · Theme trait',
-    summary: '默认 1:1 复刻 @clack/prompts 导轨时间线美学，同时内置紧凑清爽的 MinimalTheme 单行风格。',
+    summary: '默认还原 @clack/prompts 经典的左侧连线样式，也内置清爽紧凑的单行 Minimal 风格。',
     detail:
-      '支持无导轨、ASCII 降级、CI 非交互检测与 ACCESSIBLE 无障碍模式，亦可通过实现 Theme trait 定制品牌边框与符号。',
+      '自动适配无连线、纯 ASCII 终端、CI 非交互环境和无障碍模式，也支持实现 Theme trait 自定义外观。',
     docRoute: '/docs/guide/05-theming-and-sessions',
   },
   {
     index: '02.',
-    title: '20 款完备组件与同步/异步校验',
+    title: '20 款常用组件，自带同步与异步校验',
     command: 'text · select · multiselect · path · date',
-    summary: '覆盖输入、单选、分组多选、模糊搜索、分段日期与路径补全，均支持 Bracketed Paste 粘贴保护。',
+    summary: '覆盖文本、密码、多行输入、日期、路径补全、单选、多选、分组多选和搜索筛选，默认防粘贴误提交。',
     detail:
-      '内置同步 validate 与异步 validate_async（自动展示 Validating... 动效），错误态不清空输入，允许立即修正重提。',
+      '支持同步 validate 和异步 validate_async（校验时自动显示 Validating...），报错不会清空输入，改完直接重提。',
     docRoute: '/docs/guide/02-prompts-and-validation',
   },
   {
     index: '03.',
-    title: '声明式多步骤向导与历史回退',
+    title: '多步骤向导，支持跳过与返回上一步',
     command: 'run_wizard(init, steps, session~)',
-    summary: '用不可变状态快照栈编排复杂向导流，原生支持 when 条件跳过与 Shift+Tab / Esc 一键 StepBack。',
+    summary: '把多个提问串成向导流程，支持用 when 按条件跳过步骤，按 Shift+Tab 或 Esc 随时退回上一步修改。',
     detail:
-      '每步只返回 Submitted / Cancelled / StepBack 三态枚举，轻松驾驭发版、脚手架与多包变更选择等真实工程流程。',
+      '每一步只需返回 Submitted / Cancelled / StepBack 三种状态，适合脚手架初始化、发版确认等常见命令行流程。',
     docRoute: '/docs/guide/04-wizard-flows',
   },
   {
     index: '04.',
-    title: '异步反馈与防破坏终端排版',
+    title: '加载动画、进度条与可折叠任务日志',
     command: 'Spinner · Progress · tasks · TaskLog',
-    summary: '有机串联旋转计时 Spinner、三风格进度条、串行任务清单、限高可折叠 TaskLog 与流式 StreamLog。',
+    summary: '内置 Spinner 旋转动画、三种样式进度条、串行任务列表、限高可折叠的 TaskLog 和流式 StreamLog。',
     detail:
-      'TaskLog 自动清洗破坏布局的 ANSI 控制序列，成功时优雅折叠、失败时展开排错；note 与 box 自适应终端宽度折行。',
+      'TaskLog 会自动过滤会弄乱排版的控制字符，成功时自动折叠、失败时展开方便排错；note 和 box 按终端宽度自动换行。',
     docRoute: '/docs/guide/03-feedback-and-async',
   },
   {
     index: '05.',
-    title: '深度自定义 TUI 与零 PTY 确定性测试',
+    title: '支持自定义界面，写测试也不用开终端',
     command: 'BodyView::CustomLines · VirtualTerminal',
-    summary: '通过无框自由画布与 on_background 异步重绘突破标准组件边界，打造 moon-taze 级双视图 TUI。',
+    summary: '用 CustomLines 和 on_background 后台刷新，可以画出超越标准组件的复杂交互界面（如 moon-taze）。',
     detail:
-      '测试期直接用 VirtualTerminal 注入原始字节、粘贴与窗口缩放，CI 无需真实 PTY 即可端到端断言完整渲染帧。',
+      '写自动化测试时，直接用 VirtualTerminal 模拟按键、粘贴和窗口缩放，在 CI 里不用真开终端就能测完整个流程。',
     docRoute: '/docs/guide/06-custom-ui',
   },
 ];
@@ -331,10 +331,10 @@ export function ScrollStorySection({ onNavigate }: ScrollStorySectionProps) {
         {/* Section opening */}
         <Reveal className="mb-16 max-w-2xl">
           <p className="text-xs font-medium tracking-wide text-indigo-600 dark:text-indigo-400">
-            从简单提示到完整自定义 TUI
+            从单个输入框到完整命令行工具
           </p>
           <h2 className="moonset-cjk-heading font-display mt-3 text-[clamp(1.85rem,3.4vw,2.75rem)] font-bold leading-[1.15] tracking-[-0.025em] text-slate-950 dark:text-white">
-            <Phrases text="把终端交互，编织成五段从容的体验。" />
+            <Phrases text="写 CLI 交互常用到的，这里都准备好了。" />
           </h2>
         </Reveal>
 

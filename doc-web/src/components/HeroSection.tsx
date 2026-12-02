@@ -106,9 +106,9 @@ export function HeroSection({ theme, onNavigate }: HeroSectionProps) {
             style={delayStyle(90)}
             className="moonset-enter moonset-cjk-heading font-display mt-5 text-[clamp(1.65rem,3.3vw,2.65rem)] font-bold leading-[1.2] tracking-[-0.03em] text-slate-950 dark:text-white"
           >
-            <Phrases text="一脉导轨，" />
+            <Phrases text="写命令行交互，" />
             <span className="moonset-hero-gradient">
-              <Phrases text="交互成诗，跨端皆通。" />
+              <Phrases text="好看又省心。" />
             </span>
           </h1>
 
@@ -116,11 +116,10 @@ export function HeroSection({ theme, onNavigate }: HeroSectionProps) {
             style={{ ...delayStyle(160), textWrap: 'pretty' }}
             className="moonset-enter mx-auto mt-5 max-w-2xl text-[0.97rem] leading-relaxed text-slate-600 sm:text-[1.0625rem] dark:text-slate-400"
           >
-            零外部依赖的 MoonBit 流式 CLI 交互提示、多步骤向导与自定义 TUI 工具箱。内置{' '}
-            <code className="font-mono text-[0.9em] text-slate-800 dark:text-slate-200">ClackTheme</code> 与{' '}
-            <code className="font-mono text-[0.9em] text-slate-800 dark:text-slate-200">MinimalTheme</code>{' '}
-            双主题——下方终端由真实 MoonBit 编译为 JS（<code className="font-mono text-[0.9em] text-slate-800 dark:text-slate-200">CallbackTerminal</code> +{' '}
-            <code className="font-mono text-[0.9em] text-slate-800 dark:text-slate-200">core/async</code>）现场驱动。
+            零外部依赖的 MoonBit 命令行交互组件库，开箱内置 20 款输入、选择、进度条与向导组件，自带{' '}
+            <code className="font-mono text-[0.9em] text-slate-800 dark:text-slate-200">Clack</code> 与{' '}
+            <code className="font-mono text-[0.9em] text-slate-800 dark:text-slate-200">Minimal</code>{' '}
+            两种风格——下面这个终端就是由 MoonBit 编译成 JS 现场跑起来的。
           </p>
 
           <div

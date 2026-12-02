@@ -1,0 +1,10 @@
+import {
+  "moonbitlang/core/async",
+  "unmbt/clack",
+}
+
+supported_targets = "-all+js"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)

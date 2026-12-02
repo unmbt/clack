@@ -68,10 +68,10 @@ export function ArchitectureBento({ onNavigate }: ArchitectureBentoProps) {
         <Reveal className="mb-14 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div className="max-w-xl">
             <p className="text-xs font-medium tracking-wide text-indigo-600 dark:text-indigo-400">
-              终端安全 · 工程打磨
+              稳定可靠 · 开箱即用
             </p>
             <h2 className="moonset-cjk-heading font-display mt-3 text-[clamp(1.85rem,3.2vw,2.65rem)] font-bold leading-[1.15] tracking-[-0.025em] text-slate-950 dark:text-white">
-              <Phrases text="既守导轨美学，亦经得起生产检验。" />
+              <Phrases text="不只是界面好看，线上用着也稳。" />
             </h2>
           </div>
 
@@ -92,14 +92,14 @@ export function ArchitectureBento({ onNavigate }: ArchitectureBentoProps) {
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
           <SpotlightCard className={`${CARD_BASE} md:col-span-2`}>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">01. 零外部依赖 · 一码多端</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">01. 零第三方依赖 · 多端通用</div>
               <h3 className="font-display mt-2.5 text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
-                不依赖 Node / Rust Sidecar，原生与浏览器一致流畅
+                不依赖 Node 或外部进程，本地和网页都能跑
               </h3>
               <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                仅基于 <code className="font-mono text-xs text-slate-800 dark:text-slate-200">moonbitlang/core</code> 与{' '}
-                <code className="font-mono text-xs text-slate-800 dark:text-slate-200">moonbitlang/core/async</code>，一等支持 Win32/POSIX 原生终端、Node/Deno/Bun、WASI 与浏览器{' '}
-                <code className="font-mono text-xs text-slate-800 dark:text-slate-200">xterm.js</code>，纯内核额外支持{' '}
+                只依赖标准库 <code className="font-mono text-xs text-slate-800 dark:text-slate-200">moonbitlang/core</code> 与{' '}
+                <code className="font-mono text-xs text-slate-800 dark:text-slate-200">core/async</code>，支持 Windows/macOS/Linux 原生终端、Node/Deno/Bun、WASI 和浏览器{' '}
+                <code className="font-mono text-xs text-slate-800 dark:text-slate-200">xterm.js</code>，纯内核还支持{' '}
                 <code className="font-mono text-xs text-slate-800 dark:text-slate-200">wasm-gc</code>。
               </p>
             </div>
@@ -108,13 +108,13 @@ export function ArchitectureBento({ onNavigate }: ArchitectureBentoProps) {
 
           <SpotlightCard className={CARD_BASE} delay={80}>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">02. 终端安全 · 结构化取消</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">02. 终端安全 · 异常自动恢复</div>
               <h3 className="font-display mt-2.5 text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
-                异常与 Ctrl+C 绝不污染终端
+                按 Ctrl+C 或报错，绝不把终端搞乱
               </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                 借助 <code className="font-mono text-xs text-slate-800 dark:text-slate-200">defer</code> +{' '}
-                <code className="font-mono text-xs text-slate-800 dark:text-slate-200">nocancel</code>，无论用户中断、校验抛错或异步取消，均保证恢复原始模式、物理光标与括号粘贴状态。
+                <code className="font-mono text-xs text-slate-800 dark:text-slate-200">nocancel</code>，不管用户中途取消还是代码报错，都会自动恢复终端输入模式、光标显示和粘贴状态。
               </p>
             </div>
             <div className="mt-6 border-t border-slate-900/[0.07] pt-4 dark:border-white/[0.07]">
@@ -124,29 +124,29 @@ export function ArchitectureBento({ onNavigate }: ArchitectureBentoProps) {
 
           <SpotlightCard className={CARD_BASE} delay={60}>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">03. 真实工程验证 · 深度扩展</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">03. 实战验证 · 易于扩展</div>
               <h3 className="font-display mt-2.5 text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
-                实战驱动：moon-taze 与 moonset
+                已在 moon-taze 与 moonset 中实际使用
               </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                在 <code className="font-mono text-xs text-slate-800 dark:text-slate-200">moon-taze</code> 中驱动双视图依赖更新 TUI 与后台并发刷新，在{' '}
-                <code className="font-mono text-xs text-slate-800 dark:text-slate-200">moonset</code> 中驱动多包分组选择与 StepBack 发版向导。
+                在 <code className="font-mono text-xs text-slate-800 dark:text-slate-200">moon-taze</code> 中实现双视图依赖升级界面和后台并发刷新，在{' '}
+                <code className="font-mono text-xs text-slate-800 dark:text-slate-200">moonset</code> 中实现多包分组选择和可回退发版向导。
               </p>
             </div>
             <div className="mt-6 border-t border-slate-900/[0.07] pt-4 dark:border-white/[0.07]">
-              <CardLink label="拆解自定义 UI 实战" route="/docs/guide/06-custom-ui" onNavigate={onNavigate} />
+              <CardLink label="看自定义 UI 实战" route="/docs/guide/06-custom-ui" onNavigate={onNavigate} />
             </div>
           </SpotlightCard>
 
           <SpotlightCard className={`${CARD_BASE} md:col-span-2`} delay={140}>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">04. 模块边界 · 六层正交子包</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">04. 分层清晰 · 按需引入</div>
               <h3 className="font-display mt-2.5 text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
-                完整门面开箱即用，底层内核亦可按需单取
+                既可以一把引入全套，也可以只用底层模块
               </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                日常开发直接导入根包 <code className="font-mono text-xs">unmbt/clack</code>；只需要纯函数 SGR 样式或无头状态机（如{' '}
-                <code className="font-mono text-xs">wasm-gc</code>）时可仅引入{' '}
+                日常写 CLI 直接引入根包 <code className="font-mono text-xs">unmbt/clack</code> 就够了；如果只需要颜色工具或纯状态机（如{' '}
+                <code className="font-mono text-xs">wasm-gc</code>），也可以只引入{' '}
                 <code className="font-mono text-xs">ansi</code> 与 <code className="font-mono text-xs">core</code>。
               </p>
             </div>
@@ -175,10 +175,10 @@ export function ArchitectureBento({ onNavigate }: ArchitectureBentoProps) {
         <Reveal className="mt-20 flex flex-col items-start justify-between gap-6 border-t border-slate-900/[0.08] pt-14 sm:flex-row sm:items-center dark:border-white/[0.08]">
           <div>
             <h3 className="moonset-cjk-heading font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
-              <Phrases text="一脉导轨，交互成诗；零依轻量，跨端皆通。" />
+              <Phrases text="装上就能用，几行代码写出体面的 CLI。" />
             </h3>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-              从 5 分钟快速上手到 20 篇独立组件参考与自定义 TUI 拆解，全部文档皆可随时双击 Shift 检索。
+              从 5 分钟快速上手到 20 款组件在线交互演示，随时双击 Shift 就能搜索全部文档。
             </p>
           </div>
 

@@ -510,7 +510,7 @@
   font-weight: 600;
 }
 
-.moonset-prose a:not(.moonset-heading-anchor) {
+.moonset-prose a:not(.moonset-heading-anchor):not(.moonset-demo-link) {
   color: var(--accent-primary);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -518,7 +518,7 @@
   transition: text-decoration-color 160ms ease;
 }
 
-.moonset-prose a:not(.moonset-heading-anchor):hover {
+.moonset-prose a:not(.moonset-heading-anchor):not(.moonset-demo-link):hover {
   text-decoration-color: var(--accent-primary);
 }
 

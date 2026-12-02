@@ -17,9 +17,9 @@ const COLUMNS: Array<{ title: string; links: FooterLink[] }> = [
     title: '使用指南',
     links: [
       { label: '指南总览', route: '/docs/guide/overview' },
-      { label: '01 快速开始', route: '/docs/guide/01-getting-started' },
-      { label: '04 多步骤向导实战', route: '/docs/guide/04-wizard-flows' },
-      { label: '06 深度自定义 UI', route: '/docs/guide/06-custom-ui' },
+      { label: '快速开始', route: '/docs/guide/01-getting-started' },
+      { label: '多步骤向导实战', route: '/docs/guide/04-wizard-flows' },
+      { label: '深度自定义 UI', route: '/docs/guide/06-custom-ui' },
     ],
   },
   {
@@ -71,7 +71,7 @@ export function Footer({ onNavigate }: FooterProps) {
             unmbt/clack
           </a>
           <p className="mt-3 max-w-xs text-[13px] leading-relaxed">
-            一脉导轨，交互成诗。零外部依赖的 MoonBit 流式 CLI 交互提示、多步骤向导与自定义 TUI 工具箱。
+            零外部依赖的 MoonBit 命令行交互组件库，支持原生终端、Node/JS 与浏览器。
           </p>
           <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-slate-900/[0.08] px-2.5 py-1 font-mono text-[11px] dark:border-white/[0.08]">
             <span className="moonset-live-dot" aria-hidden="true" />

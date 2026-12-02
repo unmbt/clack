@@ -43,7 +43,7 @@ export const TERMINAL_SCENARIOS: TerminalScenario[] = [
     label: 'tour',
     command: 'clack wizard · StepBack + Spinner + Note',
     caption:
-      '真实 MoonBit → JS 引擎自动演示：输入、Shift+Tab 回退修改、Spinner 加载与 Note 总结（随时点击键盘接管）',
+      'MoonBit 现场运行自动演示：输入、按 Shift+Tab 返回修改、加载动画与结果卡片（随时敲键盘接管）',
     minimal: false,
     autoSteps: TOUR_AUTO_STEPS,
   },
@@ -52,7 +52,7 @@ export const TERMINAL_SCENARIOS: TerminalScenario[] = [
     label: 'clack',
     command: 'moon run cmd/demo --theme clack',
     caption:
-      'ClackTheme 默认导轨风（实时交互）：直接键入包名、↑↓ 选择目标、Shift+Tab 回退上一步、Ctrl+C 优雅取消',
+      'Clack 默认风格（可直接操作）：输入包名、↑↓ 选目标、Shift+Tab 返回上一步、Ctrl+C 取消',
     minimal: false,
   },
   {
@@ -60,7 +60,7 @@ export const TERMINAL_SCENARIOS: TerminalScenario[] = [
     label: 'minimal',
     command: 'moon run cmd/demo --theme minimal',
     caption:
-      'MinimalTheme 紧凑极简风（实时交互）：零修改业务逻辑，同一套无头状态机切换单行清爽美学',
+      'Minimal 极简风格（可直接操作）：业务代码一行不改，直接切换成紧凑单行样式',
     minimal: true,
   },
 ];

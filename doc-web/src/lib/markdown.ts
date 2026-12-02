@@ -33,6 +33,27 @@ export function stripFrontMatter(markdown: string): string {
 }
 
 /**
+ * Strips numeric chapter prefixes (e.g. `01 快速开始` -> `快速开始`) from guide H1 titles
+ * on the web portal so headings stay visually consistent with the clean sidebar.
+ */
+export function stripGuideNumberPrefix(title: string): string {
+  return title.replace(/^\d{2}\s+/, '');
+}
+
+const PREVIEW_SECTION_RE = /(^##\s+终端渲染预览\r?\n\r?\n)```text\r?\n[\s\S]*?\r?\n```/m;
+
+/**
+ * Replaces the static ASCII art preview fence inside `## 终端渲染预览` with a live
+ * `clack-demo` fence when rendering a component doc on the web portal, keeping the
+ * underlying GitHub Markdown files 100% pure and readable.
+ */
+export function injectComponentDemoBlock(markdown: string, demoId: string | null): string {
+  if (!demoId) return markdown;
+  if (!PREVIEW_SECTION_RE.test(markdown)) return markdown;
+  return markdown.replace(PREVIEW_SECTION_RE, `$1\`\`\`clack-demo\n${demoId}\n\`\`\``);
+}
+
+/**
  * Deterministically converts a heading (Chinese or English) into an HTML id.
  */
 export function slugifyHeading(text: string): string {

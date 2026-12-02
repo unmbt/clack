@@ -13,13 +13,18 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy, Info, Lightbulb, MessageSquareWarning, OctagonAlert, TriangleAlert } from 'lucide-react';
 import {
+  injectComponentDemoBlock,
   rehypeHeadingIds,
   resolveRelativeDocSlug,
   resolveRelativeRepoPath,
+  stripGuideNumberPrefix,
 } from '../lib/markdown';
+import { getComponentDemoIdForDocPath } from '../lib/componentDemos';
 import { highlightCodeLines } from '../lib/highlight';
 import { scrollToHeadingById } from '../lib/scrollTo';
 import { REPO_BLOB_BASE } from '../lib/site';
+import type { ResolvedTheme } from '../lib/theme';
+import { ComponentDemoCard } from './ComponentDemoCard';
 import { MermaidDiagram } from './MermaidDiagram';
 
 interface MarkdownRendererProps {
@@ -28,6 +33,8 @@ interface MarkdownRendererProps {
   /** SPA route of the current page, used to build shareable heading permalinks. */
   routeBase: string;
   onNavigate: (route: string, hash?: string) => void;
+  /** Current light/dark site theme, forwarded to embedded live xterm.js demos. */
+  theme?: ResolvedTheme;
   /** Splits the article's primary H1 into per-character spans for DocRuler flight animation. */
   interactiveTitle?: boolean;
 }
@@ -87,17 +94,39 @@ function parseCallout(children: ReactNode): { kind: CalloutKind; body: ReactNode
   return { kind: match[1].toLowerCase() as CalloutKind, body };
 }
 
-function CodeBlock({ className, children }: { className?: string; children?: ReactNode }) {
+function CodeBlock({
+  className,
+  children,
+  theme = 'dark',
+  currentRepoPath,
+}: {
+  className?: string;
+  children?: ReactNode;
+  theme?: ResolvedTheme;
+  currentRepoPath?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const rawCode = extractText(children).replace(/\n$/, '');
   const langMatch = /language-([\w+-]+)/.exec(className ?? '');
   const lang = langMatch ? langMatch[1] : '';
 
-  const isMermaid = lang.toLowerCase() === 'mermaid';
+  const langLower = lang.toLowerCase();
+  const isMermaid = langLower === 'mermaid';
+  const isClackDemo = langLower === 'clack-demo';
   const highlighted = useMemo(
-    () => (isMermaid ? null : highlightCodeLines(rawCode, lang)),
-    [isMermaid, rawCode, lang],
+    () => (isMermaid || isClackDemo ? null : highlightCodeLines(rawCode, lang)),
+    [isMermaid, isClackDemo, rawCode, lang],
   );
+
+  if (isClackDemo) {
+    return (
+      <ComponentDemoCard
+        demoId={rawCode.trim()}
+        theme={theme}
+        docRepoPath={currentRepoPath}
+      />
+    );
+  }
 
   if (isMermaid || !highlighted) {
     return <MermaidDiagram source={rawCode} />;
@@ -226,16 +255,17 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   currentRepoPath,
   routeBase,
   onNavigate,
+  theme = 'dark',
   interactiveTitle = false,
 }: MarkdownRendererProps) {
-  const normalizedContent = useMemo(
-    () =>
-      content.replace(
-        /^>\s*\[!(NOTE|IMPORTANT|TIP|WARNING|CAUTION)\]\s*$/gm,
-        (_, kind: string) => `> ${CALLOUT_SENTINEL(kind)}`,
-      ),
-    [content],
-  );
+  const normalizedContent = useMemo(() => {
+    const withAlerts = content.replace(
+      /^>\s*\[!(NOTE|IMPORTANT|TIP|WARNING|CAUTION)\]\s*$/gm,
+      (_, kind: string) => `> ${CALLOUT_SENTINEL(kind)}`,
+    );
+    const demoId = getComponentDemoIdForDocPath(currentRepoPath);
+    return injectComponentDemoBlock(withAlerts, demoId);
+  }, [content, currentRepoPath]);
 
   const components = useMemo(
     () => ({
@@ -288,15 +318,17 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
         );
       },
       h1({ children }: { children?: ReactNode }) {
+        const isGuideDoc = currentRepoPath.startsWith('docs/guide/');
+        const rawExtracted = extractText(children).trim();
+        const displayText = isGuideDoc ? stripGuideNumberPrefix(rawExtracted) : rawExtracted;
         if (!interactiveTitle) {
-          return <h1>{children}</h1>;
+          return <h1>{isGuideDoc ? displayText : children}</h1>;
         }
-        const rawText = extractText(children).trim();
-        const chars = Array.from(rawText);
+        const chars = Array.from(displayText);
         return (
           <h1
             data-doc-hero-title="true"
-            aria-label={rawText}
+            aria-label={displayText}
             className="clack-doc-hero-title"
           >
             {chars.map((ch, idx) => (
@@ -359,12 +391,24 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
           (child as { props?: { className?: string; children?: ReactNode } }).props
         ) {
           const props = (child as { props: { className?: string; children?: ReactNode } }).props;
-          return <CodeBlock className={props.className}>{props.children}</CodeBlock>;
+          return (
+            <CodeBlock
+              className={props.className}
+              theme={theme}
+              currentRepoPath={currentRepoPath}
+            >
+              {props.children}
+            </CodeBlock>
+          );
         }
-        return <CodeBlock>{children}</CodeBlock>;
+        return (
+          <CodeBlock theme={theme} currentRepoPath={currentRepoPath}>
+            {children}
+          </CodeBlock>
+        );
       },
     }),
-    [currentRepoPath, routeBase, onNavigate, interactiveTitle],
+    [currentRepoPath, routeBase, onNavigate, theme, interactiveTitle],
   );
 
   return (

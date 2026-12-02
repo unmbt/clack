@@ -449,7 +449,12 @@ export function App() {
 
         {isDocsRoute && (
           <Suspense fallback={<RouteFallback />}>
-            <DocsLayout slug={docSlug} onNavigate={navigate} onOpenSearch={openPalette} />
+            <DocsLayout
+              slug={docSlug}
+              theme={resolvedTheme}
+              onNavigate={navigate}
+              onOpenSearch={openPalette}
+            />
           </Suspense>
         )}
 

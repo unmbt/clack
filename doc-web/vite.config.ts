@@ -74,9 +74,9 @@ export default defineConfig({
           if (id.includes('react-markdown') || id.includes('remark-gfm')) {
             return 'markdown';
           }
-          // All repository Markdown (docs/guide & docs/components) ships as one lazily
-          // fetched chunk: first doc visit warms every page and full-text search.
-          if (/\.md\?raw$/.test(id)) {
+          // All repository Markdown (docs/guide & docs/components) and demo sources ship
+          // as one lazily fetched chunk: first doc visit warms every page and full-text search.
+          if (/\.(md|mbt)\?raw$/.test(id)) {
             return 'docs-content';
           }
         },

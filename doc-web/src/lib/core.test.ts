@@ -16,11 +16,13 @@ import {
 } from './scrollTimeline';
 import {
   extractHeadings,
+  injectComponentDemoBlock,
   rehypeHeadingIds,
   resolveRelativeDocSlug,
   resolveRelativeRepoPath,
   slugifyHeading,
   stripFrontMatter,
+  stripGuideNumberPrefix,
 } from './markdown';
 import {
   ALL_DOCS,
@@ -31,12 +33,17 @@ import {
   searchDocs,
 } from './docsCatalog';
 import {
+  COMPONENT_DEMOS,
+  getComponentDemoById,
+  getComponentDemoIdForDocPath,
+} from './componentDemos';
+import {
   TERMINAL_SCENARIOS,
   TOUR_AUTO_STEPS,
   getScenarioById,
   isDemoFinishedChunk,
 } from './terminalScripts';
-import { startClackSession } from './clackBridge';
+import { startClackComponentDemo, startClackSession } from './clackBridge';
 import {
   DEFAULT_SMOOTH_SCROLL_CONFIG,
   accumulateScrollTarget,
@@ -285,6 +292,67 @@ test('MoonBit-compiled JS bridge drives real Clack wizard (ClackTheme & MinimalT
 
   session.cancel();
   assert.equal(session.isClosed(), true);
+});
+
+test('all 20 component demos exist on disk, inject cleanly into docs, and run via MoonBit JS bridge', async () => {
+  assert.equal(COMPONENT_DEMOS.length, 20);
+  assert.equal(stripGuideNumberPrefix('01 快速开始'), '快速开始');
+  assert.equal(stripGuideNumberPrefix('指南总览'), '指南总览');
+  assert.equal(getComponentDemoIdForDocPath('docs/components/README.md'), null);
+  assert.equal(getComponentDemoIdForDocPath('docs/components/text.md'), 'text');
+
+  for (const spec of COMPONENT_DEMOS) {
+    assert.equal(getComponentDemoById(spec.id)?.sourcePath, spec.sourcePath);
+    const srcAbs = path.join(repoRoot, spec.sourcePath);
+    const docAbs = path.join(repoRoot, spec.docPath);
+    assert.ok(fs.existsSync(srcAbs), `missing MoonBit demo source: ${srcAbs}`);
+    assert.ok(fs.existsSync(docAbs), `missing component doc: ${docAbs}`);
+
+    const docRaw = fs.readFileSync(docAbs, 'utf8');
+    const injected = injectComponentDemoBlock(docRaw, spec.id);
+    assert.ok(
+      injected.includes(`\`\`\`clack-demo\n${spec.id}\n\`\`\``),
+      `expected clack-demo fence injected into ${spec.docPath}`,
+    );
+  }
+
+  // Interactive component demo: text -> type project name -> Enter -> onDone fires
+  const textChunks: string[] = [];
+  let textDone = false;
+  const textSession = startClackComponentDemo({
+    demoId: 'text',
+    onWrite: (c) => textChunks.push(c),
+    onDone: () => {
+      textDone = true;
+    },
+    cols: 80,
+    rows: 12,
+    minimal: false,
+  });
+  await new Promise((r) => setTimeout(r, 40));
+  textSession.pushInput('hello-cli\r');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(textDone, true, 'expected text component demo onDone callback');
+  assert.ok(textChunks.join('').includes('hello-cli'), 'expected typed input in text demo output');
+  textSession.cancel();
+
+  // Static component demo: log -> runs immediately in MinimalTheme -> onDone fires
+  const logChunks: string[] = [];
+  let logDone = false;
+  const logSession = startClackComponentDemo({
+    demoId: 'log',
+    onWrite: (c) => logChunks.push(c),
+    onDone: () => {
+      logDone = true;
+    },
+    cols: 80,
+    rows: 18,
+    minimal: true,
+  });
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(logDone, true, 'expected log component demo onDone callback');
+  assert.ok(logChunks.join('').includes('日志输出演示完成'), 'expected outro line from log demo');
+  logSession.cancel();
 });
 
 test('smooth scroll soft-limits fast wheel bursts and caps maximum vertical velocity', () => {

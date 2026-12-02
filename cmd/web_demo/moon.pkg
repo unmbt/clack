@@ -1,6 +1,7 @@
 import {
   "moonbitlang/core/async",
   "unmbt/clack",
+  "unmbt/clack/cmd/web_demo/demos",
 }
 
 #cfg(target="js")

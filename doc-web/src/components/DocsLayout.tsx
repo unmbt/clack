@@ -4,6 +4,7 @@ import { DOC_SECTIONS, getDocBySlug, getDocNeighbors } from '../lib/docsCatalog'
 import { extractHeadings } from '../lib/markdown';
 import { computeReadingProgress } from '../lib/scrollTimeline';
 import { REPO_BLOB_BASE, REPO_URL } from '../lib/site';
+import type { ResolvedTheme } from '../lib/theme';
 import { useDocContent } from '../hooks/useDocContent';
 import { DocRuler } from './DocRuler';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -11,6 +12,7 @@ import { NotFound } from './NotFound';
 
 interface DocsLayoutProps {
   slug: string;
+  theme: ResolvedTheme;
   onNavigate: (route: string, hash?: string) => void;
   onOpenSearch: () => void;
 }
@@ -36,15 +38,23 @@ function ArticleSkeleton() {
   );
 }
 
-export function DocsLayout({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
+export function DocsLayout({ slug, theme, onNavigate, onOpenSearch }: DocsLayoutProps) {
   const doc = getDocBySlug(slug);
   if (!doc) {
     return <NotFound path={`/docs/${slug}`} onNavigate={onNavigate} onOpenSearch={onOpenSearch} />;
   }
-  return <DocsReader key="reader" slug={doc.slug} onNavigate={onNavigate} onOpenSearch={onOpenSearch} />;
+  return (
+    <DocsReader
+      key="reader"
+      slug={doc.slug}
+      theme={theme}
+      onNavigate={onNavigate}
+      onOpenSearch={onOpenSearch}
+    />
+  );
 }
 
-function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
+function DocsReader({ slug, theme, onNavigate, onOpenSearch }: DocsLayoutProps) {
   const doc = getDocBySlug(slug)!;
   const content = useDocContent(doc.repoPath);
   const headings = useMemo(() => (content ? extractHeadings(content) : []), [content]);
@@ -296,7 +306,7 @@ function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-slate-500 transition-colors hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300"
             >
-              查看源文件
+              GitHub 原文档
               <ExternalLink className="h-3 w-3" />
             </a>
           </div>
@@ -309,6 +319,7 @@ function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
                 content={content}
                 currentRepoPath={doc.repoPath}
                 routeBase={`/docs/${doc.slug}`}
+                theme={theme}
                 onNavigate={onNavigate}
                 interactiveTitle
               />

@@ -32,6 +32,52 @@ pub fn start_web_demo(
 }
 
 ///|
+/// Start an interactive single-component demo by ID (e.g. "text", "select", "spinner").
+/// Invokes `on_done` once the demo completes cleanly or is cancelled by the user.
+#export_name("start_component_demo")
+pub fn start_component_demo(
+  demo_id : String,
+  on_write : (String) -> Unit,
+  on_done : () -> Unit,
+  cols : Int32,
+  rows : Int32,
+  minimal : Bool,
+) -> WebDemoHandle {
+  let term = @clack.CallbackTerminal(
+    on_write=fn(sv) { on_write(sv.to_owned()) },
+    cols~,
+    rows~,
+    tty=true,
+  )
+  let session = if minimal {
+    @clack.Session(
+      term~,
+      theme=@clack.MinimalTheme(),
+      color_level=TrueColor,
+      with_guide=false,
+    )
+  } else {
+    @clack.Session(
+      term~,
+      theme=@clack.ClackTheme(),
+      color_level=TrueColor,
+      with_guide=true,
+    )
+  }
+  let controller = @js_async.AbortController()
+  let done = @js_async.Promise::from_async(
+    () => {
+      @demos.run_component_demo(demo_id, session) catch {
+        _ => ()
+      }
+      on_done()
+    },
+    abort_signal=controller.signal(),
+  )
+  { term, controller, done, }
+}
+
+///|
 #export_name("push_web_input")
 pub fn push_web_input(handle : WebDemoHandle, data : String) -> Unit {
   handle.term.push_text(data)

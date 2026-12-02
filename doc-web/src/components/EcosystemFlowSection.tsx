@@ -12,26 +12,26 @@ const INPUT_NODES: FlowNode[] = [
   {
     id: 'ansi',
     label: 'unmbt/clack/ansi',
-    sublabel: 'SGR · 宽字符 · ANSI 折行',
-    note: 'Layer 0 纯函数零 I/O：颜色探测、Styler 着色、CJK/Emoji 显示宽度计算与 ANSI 安全折行，支持包括 wasm-gc 在内的全 4 目标。',
+    sublabel: '颜色 · 宽字符 · 自动折行',
+    note: '不依赖 I/O 的纯函数层：负责颜色检测、文字着色、中文/Emoji 显示宽度计算和防乱码折行，Native / JS / Wasm / Wasm-GC 全支持。',
   },
   {
     id: 'core',
     label: 'unmbt/clack/core',
-    sublabel: '状态机 · 主题 · DiffRenderer',
-    note: 'Layer 1 无头内核：KeyDecoder、全部交互 Model、Clack/Minimal 主题、行内差分渲染与纯同步 InlineDriver，零 I/O 可单测。',
+    sublabel: '状态机 · 主题 · 差分刷新',
+    note: '核心交互逻辑层：包含按键解析、所有组件的交互状态、Clack/Minimal 主题和局部重绘，不碰真实终端，方便直接单测。',
   },
   {
     id: 'term',
     label: 'unmbt/clack/term',
     sublabel: 'Win32 · POSIX · JS · WASI',
-    note: 'Layer 2 终端抽象：统一 Terminal trait，内置原生 TTY、Node/Deno/Bun、VirtualTerminal 测试替身与浏览器 CallbackTerminal。',
+    note: '终端适配层：把本地终端、Node/Deno/Bun、测试用的 VirtualTerminal 和浏览器 CallbackTerminal 统一成同一套接口。',
   },
   {
     id: 'session',
     label: 'Session & Theme',
-    sublabel: '双主题 · CI / ACCESSIBLE',
-    note: '不可变 Session 统一管理终端、主题、颜色等级、导轨开关与无障碍模式，无需全局变量即可并发或隔离测试。',
+    sublabel: '双风格 · CI / 无障碍适配',
+    note: '用 Session 统一传终端、风格、颜色和无障碍配置，不用依赖全局变量，写并发任务和测试都更干净。',
   },
 ];
 
@@ -39,26 +39,26 @@ const OUTPUT_NODES: FlowNode[] = [
   {
     id: 'prompts',
     label: 'prompts & minimal',
-    sublabel: '20 款内置组件与异步反馈',
-    note: '提供 text、select、multiselect、path、date、Spinner、Progress、tasks、TaskLog、StreamLog 等全套命令式 API 与极简入口。',
+    sublabel: '20 款内置组件与进度反馈',
+    note: '直接调用 text、select、multiselect、path、date、Spinner、Progress、tasks、TaskLog、StreamLog 等全部现成组件。',
   },
   {
     id: 'flow',
     label: 'unmbt/clack/flow',
-    sublabel: 'run_wizard 与 StepBack',
-    note: '声明式多步骤向导编排引擎，自动维护不可变历史状态栈、when 条件跳过与 Shift+Tab / Esc 步进回退。',
+    sublabel: 'run_wizard 与返回上一步',
+    note: '多步骤向导编排：自动保存每一步状态，支持按条件跳过，按 Shift+Tab / Esc 一键退回上一步修改。',
   },
   {
     id: 'custom-ui',
     label: 'Custom TUI',
-    sublabel: 'CustomLines · on_background',
-    note: '通过 PromptAdapter、无框 BodyView::CustomLines 与非阻塞后台异步刷新，轻松构建如 moon-taze 的复杂双视图交互界面。',
+    sublabel: 'CustomLines · 后台刷新',
+    note: '用 PromptAdapter、自定义行渲染和后台异步刷新，可以写出像 moon-taze 那样复杂的终端交互界面。',
   },
   {
     id: 'targets',
     label: '4 Compilation Targets',
     sublabel: 'Native · JS · Wasm · Wasm-GC',
-    note: '零外部第三方依赖，一等支持 native/js/wasm，纯无头内核（ansi + core）额外兼容纯同步 wasm-gc 浏览器驱动。',
+    note: '零第三方依赖，支持 native / js / wasm，底层 ansi 和 core 还额外支持纯同步的 wasm-gc。',
   },
 ];
 
@@ -136,15 +136,15 @@ export function EcosystemFlowSection() {
       <div className="mx-auto max-w-6xl px-5 sm:px-6">
         <Reveal className="mx-auto max-w-2xl text-center">
           <p className="text-xs font-medium tracking-wide text-indigo-600 dark:text-indigo-400">
-            状态机与终端驱动完全正交
+            核心逻辑与终端环境解耦
           </p>
           <h2 className="moonset-cjk-heading font-display mt-3 text-[clamp(1.85rem,3.2vw,2.65rem)] font-bold leading-[1.15] tracking-[-0.025em] text-slate-950 dark:text-white">
-            <Phrases text="一套无头纯内核，贯通原生与浏览器。" />
+            <Phrases text="一份核心代码，原生终端和浏览器都能跑。" />
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-400">
             底层 <code className="font-mono text-xs text-slate-800 dark:text-slate-200">ansi</code> 与{' '}
-            <code className="font-mono text-xs text-slate-800 dark:text-slate-200">core</code> 零 I/O 纯函数构建，上层通过{' '}
-            <code className="font-mono text-xs text-slate-800 dark:text-slate-200">term</code> 无缝对接原生 TTY、虚拟测试终端与浏览器{' '}
+            <code className="font-mono text-xs text-slate-800 dark:text-slate-200">core</code> 不依赖具体终端 I/O，上层通过{' '}
+            <code className="font-mono text-xs text-slate-800 dark:text-slate-200">term</code> 接上本地终端、虚拟测试终端和浏览器{' '}
             <code className="font-mono text-xs text-slate-800 dark:text-slate-200">xterm.js</code>。
           </p>
         </Reveal>

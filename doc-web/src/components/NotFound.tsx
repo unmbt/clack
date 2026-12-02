@@ -22,7 +22,7 @@ export function NotFound({ path, onNavigate, onOpenSearch }: NotFoundProps) {
         style={delayStyle(60)}
         className="moonset-enter moonset-cjk-heading font-display mt-3 text-[clamp(2rem,4vw,2.8rem)] font-bold tracking-[-0.025em] text-slate-950 dark:text-white"
       >
-        这一步交互，尚未定义。
+        找不到这个页面
       </h1>
       <p
         style={delayStyle(120)}
