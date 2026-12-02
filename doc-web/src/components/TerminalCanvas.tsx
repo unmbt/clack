@@ -1,7 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
+// Self-hosted terminal fonts bundled into the lazy xterm chunk (matching cmd/web_demo/index.html)
+import '@fontsource/cascadia-mono/latin-400.css';
+import '@fontsource/cascadia-mono/latin-700.css';
+import '@fontsource/cascadia-mono/symbols2-400.css';
+import '@fontsource/cascadia-mono/symbols2-700.css';
+import '@fontsource/cascadia-mono/braille-400.css';
+import '@fontsource/jetbrains-mono/latin-400.css';
+import '@fontsource/jetbrains-mono/latin-700.css';
 import type { ResolvedTheme } from '../lib/theme';
 import { startClackSession, type ClackSessionHandle } from '../lib/clackBridge';
 import {
@@ -69,19 +78,24 @@ const LIGHT_XTERM_THEME = {
 };
 
 const TERMINAL_FONT =
-  "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+  '"Cascadia Mono", "Cascadia Code", "JetBrains Mono", "Fira Code", "Sarasa Mono SC", "SF Mono", Menlo, Monaco, ui-monospace, Consolas, "Liberation Mono", monospace';
 
 export const TERMINAL_LAYOUT = {
-  wide: { rows: 22, fontSize: 13 },
-  narrow: { rows: 26, fontSize: 11 },
+  wide: { rows: 22, fontSize: 14 },
+  narrow: { rows: 26, fontSize: 11.5 },
   narrowBreakpointPx: 560,
-  lineHeight: 1.25,
+  lineHeight: 1.0,
 } as const;
 
 function waitForTerminalFont(timeoutMs: number): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts?.load) return Promise.resolve();
   return Promise.race([
-    document.fonts.load(`13px 'JetBrains Mono Variable'`).then(() => undefined),
+    Promise.all([
+      document.fonts.load('400 14px "Cascadia Mono"', 'Abc┌│└─╭╮╯╰⠋'),
+      document.fonts.load('700 14px "Cascadia Mono"', 'Abc┌│└─'),
+      document.fonts.load('400 14px "JetBrains Mono"', 'Abc'),
+      document.fonts.load('700 14px "JetBrains Mono"', 'Abc'),
+    ]).then(() => undefined),
     new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs)),
   ]).catch(() => undefined);
 }
@@ -145,11 +159,33 @@ export default function TerminalCanvas({
         term.loadAddon(fitAddon);
         term.open(host);
 
+        // Enable WebGL renderer for crisp custom box-drawing glyphs (matching cmd/web_demo/index.html)
+        try {
+          const webglAddon = new WebglAddon();
+          webglAddon.onContextLoss(() => {
+            webglAddon.dispose();
+          });
+          term.loadAddon(webglAddon);
+          term.clearTextureAtlas();
+        } catch {
+          // Gracefully fall back to DOM renderer if WebGL is unavailable
+        }
+
+        if (document.fonts?.ready) {
+          document.fonts.ready
+            .then(() => {
+              if (cancelled || !term) return;
+              term.clearTextureAtlas();
+              applyLayout(true);
+            })
+            .catch(() => undefined);
+        }
+
         let lastWidth = -1;
-        const applyLayout = () => {
+        const applyLayout = (force = false) => {
           if (cancelled || !term) return;
           const width = host.clientWidth;
-          if (width === lastWidth) return;
+          if (!force && width === lastWidth) return;
           lastWidth = width;
           const isNarrow = width < TERMINAL_LAYOUT.narrowBreakpointPx;
           const next = isNarrow ? TERMINAL_LAYOUT.narrow : TERMINAL_LAYOUT.wide;
@@ -167,7 +203,7 @@ export default function TerminalCanvas({
           }
         };
 
-        window.requestAnimationFrame(applyLayout);
+        window.requestAnimationFrame(() => applyLayout());
         resizeObserver = new ResizeObserver(() => applyLayout());
         resizeObserver.observe(host);
 
@@ -220,6 +256,7 @@ export default function TerminalCanvas({
     const term = termRef.current;
     if (!term || !terminalReady) return;
     term.options.theme = theme === 'dark' ? DARK_XTERM_THEME : LIGHT_XTERM_THEME;
+    term.clearTextureAtlas();
   }, [theme, terminalReady]);
 
   // Launch a real MoonBit `unmbt/clack` session for the selected scenario

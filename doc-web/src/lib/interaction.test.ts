@@ -41,6 +41,17 @@ import {
   hueRotateRgbYiq,
   resolveSpiralProfile,
 } from './orbitalSpiral';
+import {
+  buildOrbitSlots,
+  computeContainerEdgeVisibility,
+  computeKeepOutVisibility,
+  evaluateSlotJourney,
+  evaluateTileOptics,
+  spiralPointToScreen,
+  wrap01,
+} from './orbitalTiles';
+import { COMPONENT_TILES } from '../components/ComponentTileIcons';
+import { getDocBySlug } from './docsCatalog';
 
 test('double Shift fires only for two quick clean taps', () => {
   const d = createDoubleShiftDetector(400, 350);
@@ -319,4 +330,78 @@ test('orbital spiral geometry builds 6 desktop arms, micro-ticks, dashed circle,
   assert.ok(Math.abs(same[0] - blue[0]) < 0.02 && Math.abs(same[2] - blue[2]) < 0.02);
   const rotated = hueRotateRgbYiq(blue, 0.4 * Math.PI * 2);
   assert.ok(Math.hypot(rotated[0] - blue[0], rotated[1] - blue[1], rotated[2] - blue[2]) > 0.4);
+});
+
+test('orbital component tiles cover all 20 docs components and support reversible scroll, keep-out blur, and hover focus', () => {
+  assert.equal(COMPONENT_TILES.length, 20);
+  const seenIds = new Set<string>();
+  for (const tile of COMPONENT_TILES) {
+    assert.ok(!seenIds.has(tile.id), `duplicate tile id: ${tile.id}`);
+    seenIds.add(tile.id);
+    const slug = tile.route.replace(/^\/docs\//, '');
+    assert.ok(getDocBySlug(slug), `tile route does not resolve to catalog doc: ${tile.route}`);
+  }
+
+  // Wrap supports negative (upward / reverse) scrolling cleanly
+  assert.ok(Math.abs(wrap01(-0.15) - 0.85) < 1e-6);
+  assert.ok(Math.abs(wrap01(1.25) - 0.25) < 1e-6);
+
+  const desktop = resolveSpiralProfile(1440, 900);
+  const { slots, slotsPerArm } = buildOrbitSlots(desktop, COMPONENT_TILES.length);
+  assert.equal(slots.length, 40);
+
+  // Scrolling forward increases journey coordinate; scrolling back reverses it
+  const j0 = evaluateSlotJourney(slots[0], slotsPerArm, 0.2, 0);
+  const jForward = evaluateSlotJourney(slots[0], slotsPerArm, 0.32, 0);
+  const jBack = evaluateSlotJourney(slots[0], slotsPerArm, 0.12, 0);
+  assert.ok(jForward > j0 && jBack < j0);
+
+  // Spiral point maps symmetrically around center
+  const pt = spiralPointToScreen(Math.PI * 2, 0, 10, 0, 720, 450);
+  assert.ok(Math.abs(pt.x - (720 + 10 * Math.PI * 2)) < 0.01);
+  assert.ok(Math.abs(pt.y - 450) < 0.01);
+
+  // Keep-out SDF suppresses tiles inside the hero text pocket and ramps cleanly outside
+  const keepOuts = [{ cx: 720, cy: 300, halfW: 320, halfH: 150 }];
+  assert.equal(computeKeepOutVisibility(720, 300, 36, keepOuts, 14, 66), 0);
+  assert.equal(computeKeepOutVisibility(1220, 300, 36, keepOuts, 14, 66), 1);
+
+  // Container edge softness fades near boundaries
+  assert.equal(computeContainerEdgeVisibility(720, 450, 1440, 900, 40), 1);
+  assert.ok(computeContainerEdgeVisibility(12, 450, 1440, 900, 40) < 0.5);
+
+  // Birth blur-in -> sharp mid-flight -> outer exit blur-out -> hover focus clears blur
+  const birth = evaluateTileOptics({
+    journeyT: 0.05,
+    waveVisibility: 1,
+    keepVisibility: 1,
+    edgeVisibility: 1,
+    hoverFocus: 0,
+  });
+  const mid = evaluateTileOptics({
+    journeyT: 0.5,
+    waveVisibility: 1,
+    keepVisibility: 1,
+    edgeVisibility: 1,
+    hoverFocus: 0,
+  });
+  const exit = evaluateTileOptics({
+    journeyT: 0.92,
+    waveVisibility: 1,
+    keepVisibility: 1,
+    edgeVisibility: 1,
+    hoverFocus: 0,
+  });
+  const hovered = evaluateTileOptics({
+    journeyT: 0.1,
+    waveVisibility: 1,
+    keepVisibility: 0.6,
+    edgeVisibility: 1,
+    hoverFocus: 1,
+  });
+  assert.ok(birth.blurPx > 2 && birth.opacity < 0.5);
+  assert.equal(mid.blurPx, 0);
+  assert.equal(mid.opacity, 1);
+  assert.ok(exit.blurPx > 2 && exit.opacity < 0.5);
+  assert.equal(hovered.blurPx, 0);
 });

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, Copy } from 'lucide-react';
 import type { ResolvedTheme } from '../lib/theme';
 import type { TerminalScenarioId } from '../lib/terminalScripts';
@@ -23,6 +23,8 @@ export function HeroSection({ theme, onNavigate }: HeroSectionProps) {
   const [scenario, setScenario] = useState<TerminalScenarioId>('tour');
   const [copied, setCopied] = useState(false);
   const heroCopyRef = useRef<HTMLDivElement>(null);
+  const playgroundRef = useRef<HTMLDivElement>(null);
+  const keepOutRefs = useMemo(() => [heroCopyRef, playgroundRef], []);
 
   const handleCopy = async () => {
     try {
@@ -36,9 +38,24 @@ export function HeroSection({ theme, onNavigate }: HeroSectionProps) {
 
   return (
     <section className="relative pt-12 pb-20 sm:pt-20 sm:pb-28">
-      <HeroSpiralCanvas theme={theme} anchorRef={heroCopyRef} />
-      <div className="relative z-10 mx-auto max-w-6xl px-5 sm:px-6">
-        <div ref={heroCopyRef} className="mx-auto max-w-4xl text-center">
+      <HeroSpiralCanvas
+        theme={theme}
+        anchorRef={heroCopyRef}
+        keepOutRefs={keepOutRefs}
+        onNavigate={onNavigate}
+      />
+      <div className="pointer-events-none relative z-20 mx-auto max-w-6xl px-5 sm:px-6">
+        <div ref={heroCopyRef} className="pointer-events-auto relative mx-auto max-w-3xl text-center">
+          {/* ArtCraft-style soft radial scrim keeping hero copy razor-crisp over the orbital tracks */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-x-16 -inset-y-12 -z-10"
+            style={{
+              background:
+                'radial-gradient(closest-side, color-mix(in srgb, var(--surface-canvas) 82%, transparent), transparent)',
+            }}
+          />
+
           <div
             style={delayStyle(0)}
             className="moonset-enter mb-5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400"
@@ -147,8 +164,9 @@ export function HeroSection({ theme, onNavigate }: HeroSectionProps) {
         {/* Dominant visual focal anchor: live MoonBit-to-JS xterm.js Clack interactive wizard */}
         <div
           id="playground"
+          ref={playgroundRef}
           style={delayStyle(320)}
-          className="moonset-enter-up mx-auto mt-14 max-w-4xl scroll-mt-24"
+          className="pointer-events-auto moonset-enter-up mx-auto mt-14 max-w-4xl scroll-mt-24"
         >
           <XTermDemo theme={theme} activeScenario={scenario} onSelectScenario={setScenario} />
         </div>

@@ -84,11 +84,11 @@ interface HeroMirrorRenderSpec {
 const NAV_H = 64;
 const RAIL_W = 60;
 const EDGE_PAD = 14;
-const HEADING_PX = 20;
-const RIDING_PX = 14;
-const QUEUE_PX = 13;
-const TITLE_DOCK_PX = 13.5;
-const TEXT_PAD = 6;
+const HEADING_PX = 28;
+const RIDING_PX = 18;
+const QUEUE_PX = 16;
+const TITLE_DOCK_PX = 17;
+const TEXT_PAD = 8;
 const MAJOR_LEN = 18;
 const MINOR_LEN = 9;
 const ZOOM_IN_DELAY_MS = 140;
@@ -577,10 +577,10 @@ export function DocRuler({
 
       // Adapt slot spacing gracefully if a document has many H2 sections
       const maxStackHeight = Math.max(180, vh - NAV_H - 130);
-      const queueSlot = Math.max(16, Math.min(22, Math.floor(maxStackHeight / Math.max(5, secCount + 2))));
-      const topPad = 24;
-      const currentGap = 20;
-      const queuePad = 32;
+      const queueSlot = Math.max(18, Math.min(27, Math.floor(maxStackHeight / Math.max(5, secCount + 2))));
+      const topPad = 26;
+      const currentGap = 28;
+      const queuePad = 34;
       const topBaseY = NAV_H + topPad;
       const bottomBaseY = vh - queuePad;
       const thresholdY = NAV_H + vh * 0.14;
@@ -646,7 +646,7 @@ export function DocRuler({
       }
       const resolvedMapYs = resolveVerticalCollisions(
         rawMapYs,
-        19,
+        23,
         map.base + 8,
         map.base + map.span - 6,
       );
@@ -658,7 +658,7 @@ export function DocRuler({
         const N = hero.chars.length;
         const dockScale = Math.min(0.65, TITLE_DOCK_PX / hero.fontPx);
         // Cap width so even long doc titles fit comfortably in the right directory gutter
-        const maxTitleDockW = 176;
+        const maxTitleDockW = 216;
         const naturalDockW = hero.total * hero.fontPx * dockScale;
         const finalDockScale =
           naturalDockW > maxTitleDockW
@@ -1322,7 +1322,7 @@ export function DocRuler({
           <span
             ref={readoutRef}
             className="absolute right-1 whitespace-nowrap font-mono font-medium text-indigo-600 dark:text-indigo-300"
-            style={{ top: 5, fontSize: 9, letterSpacing: '0.06em' }}
+            style={{ top: 5, fontSize: 10, letterSpacing: '0.06em' }}
           >
             <span className="clack-ruler-digits">
               {[0, 1, 2].map((colIdx) => (
