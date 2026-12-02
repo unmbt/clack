@@ -390,6 +390,7 @@ declare pub fn[T] PromptAdapter::PromptAdapter(
 pub struct InlineDiffRenderer {
   priv mut prev_physical_rows : Int32
   priv mut prev_lines : Array[String]
+  priv mut prev_line_rows : Array[Int32]
   priv mut prev_cols : Int32
   priv mut has_rendered : Bool
 }

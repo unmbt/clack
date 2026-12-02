@@ -1,8 +1,8 @@
 # unmbt/clack 架构审查与优化清单（P0–P3）
 
-> **审查日期**：2026-12-01（P0/P1 更新：2026-12-02）  
+> **审查日期**：2026-12-01（P0/P1/P3 更新：2026-12-02）  
 > **基线版本**：`unmbt/clack@0.2.0`  
-> **实证基线**：`moon check --deny-warn`、`moon test`（`native` 50/50、`js` 50/50、`wasm` 51/51、`wasm-gc` 下 `ansi`+`core`+`cmd/wasm_demo` 24/24）、`moon build`（`cmd/demo`、`cmd/web_demo`、`cmd/wasm_demo` `wasm` release 99 KB / `wasm-gc` release 64 KB 零 WASI imports）全部通过。
+> **实证基线**：`moon check --deny-warn`、`moon test`（`native` 53/53、`js` 53/53、`wasm` 54/54、`wasm-gc` 下 `ansi`+`core`+`cmd/wasm_demo` 27/27）、`moon build`（`cmd/demo`、`cmd/web_demo`、`cmd/wasm_demo` `wasm` / `wasm-gc` release 零 WASI imports）全部通过。
 
 ---
 
@@ -109,17 +109,21 @@
 
 ### P3：性能与交互体验进阶优化
 
-- [ ] **P3-1：减少 `ansi::display_width` 热路径内存分配**
-  - **涉及位置**：`ansi/width.mbt`
-  - **问题说明**：`display_width` 每次调用均执行 `input.to_owned().to_array()`，在渲染、折行、表格/边框对齐等热路径上会频繁分配临时字符串与字符数组。
-  - **改进建议**：改为直接迭代 `StringView`（仅在遇到组合/变体选择符时做单步前瞻），消除不必要的拷贝分配。
+- [x] **P3-1：减少 `ansi::display_width` 热路径内存分配**
+  - **涉及位置**：`ansi/width.mbt`、`ansi/escape.mbt`、`ansi/ansi_test.mbt`
+  - **已完成落盘**：
+    - `display_width` 与 `wrapped_line_count` 改为直接基于 `StringView` UTF-16 码元索引前向扫描（`get_char` + `utf16_len` + O(1) `UInt16` 前瞻 `0xFE0F`/`0x20E3`），消除热路径 `to_owned().to_array()` 分配；
+    - 同步将 `skip_ansi_escape_view`、`strip_ansi`、`strip_destructive_ansi`、`wrap_ansi` / `wrap_single_line_hard` 统一迁移至 `StringView`（无 ESC 时快路径返回），补充非零偏移切片、非 BMP Emoji、Keycap、Tab 与 DCS 回归测试。
 
-- [ ] **P3-2：`InlineDiffRenderer` 支持公共前缀行跳过（真行级增量 Diff）**
-  - **涉及位置**：`core/diff_renderer.mbt`
-  - **问题说明**：当前除整帧相等短路外均为“回到首行 → `\x1b[J` 清屏 → 全量重写”。在行数较多的 `TaskLog` 或不支持 DEC 2026 的旧终端（如传统 Terminal.app / 老版本 tmux / conhost）上仍可能出现轻微闪烁。
-  - **改进建议**：当列宽未变且已渲染过时，跳过顶部连续未变化的物理行，仅从首个差异行开始擦除并重写。
+- [x] **P3-2：`InlineDiffRenderer` 支持公共前缀行跳过（真行级增量 Diff）**
+  - **涉及位置**：`core/spec.mbt`、`core/diff_renderer.mbt`、`core/core_test.mbt`
+  - **已完成落盘**：
+    - 在 `InlineDiffRenderer` 内私有缓存 `prev_line_rows : Array[Int32]`（不改动公开 `.mbti` 签名）；
+    - 当列宽未变且已渲染时，跳过顶部连续未变化的物理行并复用其已测高度：中部变更仅上移尾部物理行数后 `\r\x1b[J` 重写、纯追加（如 `TaskLog` 流式新增）零上移零擦除直接 `\r\n` 续写、纯截断保留前 `common - 1` 行并重写最后保留行以维持光标在行尾的不变式；补充 CJK 折行前缀/尾部、纯追加、纯截断与变宽回退单测。
 
-- [ ] **P3-3：`KeyDecoder` 扩展现代终端键位协议（CSI u）**
-  - **涉及位置**：`core/key.mbt`
-  - **问题说明**：目前支持标准 xterm CSI 与 SS3 序列，但尚未解析 Kitty / CSI u 键位编码（例如 `Shift+Enter` `\x1b[13;2u`、`Ctrl+Enter` `\x1b[13;5u`）。
-  - **改进建议**：在 `decode_csi_sequence` 中增加对 `u` 终结符的基础解码，提升 `multiline` 等多行编辑组件在 Ghostty / WezTerm / Kitty / Windows Terminal / VS Code 终端中的输入体验。
+- [x] **P3-3：`KeyDecoder` 扩展现代终端键位协议（CSI u）**
+  - **涉及位置**：`core/key.mbt`、`core/model_multiline.mbt`、`core/core_test.mbt`
+  - **已完成落盘**：
+    - 通用化 CSI 修饰键与 `:event_type` 解析（支持 CapsLock/NumLock/Super 等高位修饰掩码，统一忽略 `:3` 键位释放事件），并放宽 CSI 扫描上限至 64 字节；
+    - 在 `decode_csi_sequence` 中新增 Kitty/Fixterms CSI `u`（`Shift+Enter` `\x1b[13;2u`、`Ctrl+Enter` `\x1b[13;5u`、`BackTab`、`Escape`、`Backspace`、alternate shifted key、Kitty 小键盘导航键与 PUA 裸修饰键过滤）及 xterm `modifyOtherKeys`（`CSI 27;mod;cp~`）解码；
+    - 在 `MultiLineModel::on_key` 中联动支持 `Shift+Enter` / `Alt+Enter` 强制换行与 `Ctrl+Enter` 立即提交，补充跨分片流式解码与 `InlineDriver` 端到端测试。

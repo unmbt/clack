@@ -88,6 +88,118 @@ fn decode_utf8_at(buf : Array[Byte], idx : Int32) -> (Char?, Int32) {
 }
 
 ///|
+fn parse_uint_param(s : StringView) -> Int32? {
+  let len = s.length()
+  if len == 0 {
+    return None
+  }
+  let mut val : Int32 = 0
+  for i in 0..<len {
+    let u = s[i]
+    if u < 0x30 || u > 0x39 {
+      return None
+    }
+    if val > 0x10FFFF {
+      return None
+    }
+    val = val * 10 + (u.to_int() - 0x30)
+  }
+  Some(val)
+}
+
+///|
+/// Parse optional xterm/Kitty modifier field `<mod>[:<event_type>]`.
+/// Returns `(shift, alt, ctrl, is_release)`.
+fn parse_csi_modifier(mod_field : StringView) -> (Bool, Bool, Bool, Bool) {
+  let sub = mod_field.split(":").collect()
+  let mut is_release = false
+  if sub.length() >= 2 {
+    match parse_uint_param(sub[1]) {
+      Some(3) => is_release = true
+      _ => ()
+    }
+  }
+  let mod_val : Int32 = if sub.length() > 0 {
+    match parse_uint_param(sub[0]) {
+      Some(v) if v >= 1 => v
+      _ => 1
+    }
+  } else {
+    1
+  }
+  let bits = mod_val - 1
+  let shift = (bits & 1) != 0
+  let alt = (bits & 2) != 0
+  let ctrl = (bits & 4) != 0
+  (shift, alt, ctrl, is_release)
+}
+
+///|
+fn is_valid_printable_codepoint(cp : Int32) -> Bool {
+  cp >= 0x21 &&
+  cp <= 0x10FFFF &&
+  !(cp >= 0x7F && cp <= 0x9F) &&
+  !(cp >= 0xD800 && cp <= 0xDFFF) &&
+  !(cp >= 0xE000 && cp <= 0xF8FF)
+}
+
+///|
+fn decode_codepoint_key(
+  cp : Int32,
+  shifted_cp : Int32?,
+  ctrl : Bool,
+  alt : Bool,
+  shift : Bool,
+) -> KeyEvent? {
+  match cp {
+    13 | 57414 => Some({ code: Enter, ctrl, alt, shift, })
+    27 => Some({ code: Escape, ctrl, alt, shift, })
+    9 =>
+      if shift {
+        Some({ code: BackTab, ctrl, alt, shift: true, })
+      } else {
+        Some({ code: Tab, ctrl, alt, shift, })
+      }
+    127 | 8 => Some({ code: Backspace, ctrl, alt, shift, })
+    32 => Some({ code: Space, ctrl, alt, shift, })
+    // Kitty Private Use Area keypad navigation keys
+    57417 => Some({ code: Left, ctrl, alt, shift, })
+    57418 => Some({ code: Right, ctrl, alt, shift, })
+    57419 => Some({ code: Up, ctrl, alt, shift, })
+    57420 => Some({ code: Down, ctrl, alt, shift, })
+    57421 => Some({ code: PageUp, ctrl, alt, shift, })
+    57422 => Some({ code: PageDown, ctrl, alt, shift, })
+    57423 => Some({ code: Home, ctrl, alt, shift, })
+    57424 => Some({ code: End, ctrl, alt, shift, })
+    57426 => Some({ code: Delete, ctrl, alt, shift, })
+    // Ignore unrecognized Kitty PUA codes (e.g. standalone modifier key presses)
+    _ if cp >= 0xE000 && cp <= 0xF8FF => None
+    // Parity with legacy C0 Ctrl+A / Ctrl+E cursor shortcuts
+    97 if ctrl && !alt && !shift =>
+      Some({ code: Home, ctrl: true, alt: false, shift: false, })
+    101 if ctrl && !alt && !shift =>
+      Some({ code: End, ctrl: true, alt: false, shift: false, })
+    _ => {
+      if !is_valid_printable_codepoint(cp) {
+        return None
+      }
+      let resolved_cp = if !ctrl && !alt && shift {
+        match shifted_cp {
+          Some(scp) if is_valid_printable_codepoint(scp) => scp
+          _ => if cp >= 97 && cp <= 122 { cp - 32 } else { cp }
+        }
+      } else {
+        cp
+      }
+      match resolved_cp.to_char() {
+        Some(ch) => Some({ code: Char(ch), ctrl, alt, shift, })
+        None => None
+      }
+    }
+  }
+}
+
+///|
 fn decode_csi_sequence(
   buf : Array[Byte],
   start : Int32,
@@ -103,34 +215,16 @@ fn decode_csi_sequence(
     }
   }
   let params = param_buf.to_string()
-  let mut shift = false
-  let mut alt = false
-  let mut ctrl = false
-  // Parse optional xterm modifier `;M` (e.g. `1;2A`, `1;5C`)
   let parts = params.split(";").collect()
-  let first_param = if parts.length() > 0 { parts[0].to_owned() } else { "" }
-  if parts.length() >= 2 {
-    let mod_str = parts[1].to_owned()
-    let mod_val : Int32 = match mod_str {
-      "2" => 2
-      "3" => 3
-      "4" => 4
-      "5" => 5
-      "6" => 6
-      "7" => 7
-      "8" => 8
-      _ => 1
-    }
-    let bits = mod_val - 1
-    if (bits & 1) != 0 {
-      shift = true
-    }
-    if (bits & 2) != 0 {
-      alt = true
-    }
-    if (bits & 4) != 0 {
-      ctrl = true
-    }
+  let first_param : StringView = if parts.length() > 0 { parts[0] } else { "" }
+  let (shift, alt, ctrl, is_release) = if parts.length() >= 2 {
+    parse_csi_modifier(parts[1])
+  } else {
+    (false, false, false, false)
+  }
+  // Ignore Kitty key-release events (:3) so press+release never double-triggers
+  if is_release {
+    return None
   }
   match final_b {
     0x41 => Some({ code: Up, ctrl, alt, shift, }) // A
@@ -140,6 +234,24 @@ fn decode_csi_sequence(
     0x48 => Some({ code: Home, ctrl, alt, shift, }) // H
     0x46 => Some({ code: End, ctrl, alt, shift, }) // F
     0x5A => Some({ code: BackTab, ctrl, alt, shift: true, }) // Z
+    0x75 => {
+      // Kitty / Fixterms CSI u: `CSI codepoint[:shifted[:base]][;mod[:event]][;text] u`
+      let key_subs = first_param.split(":").collect()
+      let cp = if key_subs.length() > 0 {
+        match parse_uint_param(key_subs[0]) {
+          Some(v) => v
+          None => return None
+        }
+      } else {
+        return None
+      }
+      let shifted_cp = if key_subs.length() >= 2 {
+        parse_uint_param(key_subs[1])
+      } else {
+        None
+      }
+      decode_codepoint_key(cp, shifted_cp, ctrl, alt, shift)
+    }
     0x7E =>
       match first_param {
         "1" | "7" => Some({ code: Home, ctrl, alt, shift, })
@@ -147,6 +259,12 @@ fn decode_csi_sequence(
         "4" | "8" => Some({ code: End, ctrl, alt, shift, })
         "5" => Some({ code: PageUp, ctrl, alt, shift, })
         "6" => Some({ code: PageDown, ctrl, alt, shift, })
+        // xterm modifyOtherKeys=2: `CSI 27 ; mod ; codepoint ~`
+        "27" if parts.length() >= 3 =>
+          match parse_uint_param(parts[2]) {
+            Some(cp) => decode_codepoint_key(cp, None, ctrl, alt, shift)
+            None => None
+          }
         _ => None
       }
     _ => None
@@ -316,7 +434,7 @@ pub fn KeyDecoder::feed(
             found_end = scan + 1
             break
           }
-          if scan - idx > 32 {
+          if scan - idx > 64 {
             found_end = scan + 1
             break
           }

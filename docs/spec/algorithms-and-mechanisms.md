@@ -44,14 +44,15 @@
    > **Delayed-Wrap 边界**：大多数现代 VT100 终端（含 xterm.js、Windows Terminal、iTerm2）在行宽**恰好等于** `cols` 时仅将光标停留在第 `cols` 列（pending wrap），直到下一个可打印字符或 `\r\n` 才换行；上述向上取整公式使宽度为 `cols` 时恰计为 1 行，与真实光标位置一致。
 2. **视口高度钳制与物理行数裁剪（防 Scrollback 溢出）**：
    - 当活动列表（`select` / `multiselect` / `group_multiselect` / `autocomplete`）存在滚动选项时，参照原版 `@clack/prompts` 的 `limitOptions` 思路：不仅限制逻辑条目数 `effective_max = min(max_items, max(4, rows - 4))`，还需先按列宽计算各可见选项折行后的实际物理行数，当总物理行数超出 `rows - row_padding` 预算时从非光标侧逐步裁剪并补全 `...` 溢出指示，确保整帧高度始终小于终端可见行数 `rows`，避免上方帧滚入终端历史缓冲区导致 `\x1b[{N}A` 无法擦除。
-3. **帧更新步骤（`patch`）与相等短路**：
+3. **帧更新步骤（`patch`）、相等短路与公共前缀行跳过**：
    - **帧相等短路**：若待渲染行序列与上一帧完全一致且列宽 `cols` 未变化，直接返回空字符串并跳过 `write_str`（消除无意义重绘）；
    - 打开 `StringBuilder`；若 `sync_output == true`，先写入 `"\x1b[?2026h"`。
-   - 若 `has_rendered == true`：
-     - 若 `prev_physical_rows > 1`，写入向上移动光标序列 `"\x1b[\{prev_physical_rows - 1}A"`；
-     - 写入回车回到首列并擦除光标至屏幕底部残留活动区：`"\r\x1b[J"`（即 `\x1b[0J` 从当前活动帧起点向下擦除，**绝不触碰上方历史滚屏**）。
-   - 用 `"\r\n"` 连接新帧 `lines` 写入。
-   - 更新 `prev_physical_rows = rows(lines, cols)`，`has_rendered = true`。
+   - **公共前缀行跳过（行级增量 Diff）**：当 `has_rendered == true` 且列宽 `cols` 未变化时，利用缓存的每行物理行数 `prev_line_rows` 跳过顶部连续未变化的行：
+     - **纯追加**（`common == prev_lines.length() < lines.length()`，典型如 `TaskLog` 流式新增）：光标已在上一帧末尾，零上移零擦除，直接写入 `"\r\n"` 与新增行；
+     - **纯截断**（`common == lines.length() < prev_lines.length()`）：令 `skip = common - 1`，保留前 `skip` 行不动，仅上移至第 `skip` 行并 `\r\x1b[J` 重写最后一个保留行，维持光标停留在末行行尾的不变式；
+     - **中部局部变更**（`0 < common < min(prev, new)`）：仅上移尾部物理行数 `tail_prev_rows - 1`（若 `tail_prev_rows > 1`）并执行 `"\r\x1b[J"` 擦除差异起点至底部，随后仅重写 `lines[common..]`；
+     - **无公共前缀或列宽变化**（`skip == 0`）：回退整帧擦除（上移 `prev_physical_rows - 1` + `"\r\x1b[J"`，**绝不触碰上方历史滚屏**）并全量写出新帧。
+   - 复用未变化前缀行的 `prev_line_rows` 并仅重算变化尾部，更新 `prev_physical_rows`、`prev_lines`、`prev_line_rows`、`prev_cols` 与 `has_rendered = true`。
    - 若 `sync_output == true`，写入 `"\x1b[?2026l"`，一次性返回完整字符串交由 `Terminal::write_str` 写出。
 4. **窗口尺寸变化（Resize）处理**：
    - 驱动层在每次读取或收到 `size()` 变化通知时检测 `(new_cols, new_rows)`；若 `new_cols != prev_cols` 且 `has_rendered == true`，先向当前行发 `"\r\x1b[2K"` 并调用 `renderer.reset()` 清理残余光标计数（或结合缩窄比例估算回退），再以 `new_cols` 立即重绘当前帧。
@@ -74,6 +75,7 @@
     * `\x1b[A` / `\x1bOA` → `Up`；`\x1b[B` / `\x1bOB` → `Down`；`\x1b[C` / `\x1bOC` → `Right`；`\x1b[D` / `\x1bOD` → `Left`。
     * `\x1b[Z` → `BackTab`（`Shift+Tab`，当 `allow_back == true` 时触发 `StepBack`）。
     * `\x1b[3~` → `Delete`；`\x1b[H` / `\x1b[1~` → `Home`；`\x1b[F` / `\x1b[4~` → `End`；`\x1b[5~` → `PageUp`；`\x1b[6~` → `PageDown`。
+    * **现代终端键位协议（Kitty / Fixterms CSI `u` 与 xterm `modifyOtherKeys`）**：支持 `CSI <cp>[:<shifted>][;<mod>[:<event_type>]][;<text>] u` 与 `CSI 27;<mod>;<cp> ~` 解码（如 `Shift+Enter` `\x1b[13;2u`、`Ctrl+Enter` `\x1b[13;5u`、`Shift+Tab` `\x1b[9;2u`、`Ctrl+C` `\x1b[99;5u` 等），兼容含 CapsLock/NumLock 高位掩码的修饰参数，自动忽略 `:3` 键位释放事件及未映射的 Kitty PUA 裸修饰键码点。`MultiLineModel` 对 `Shift+Enter` / `Alt+Enter` 执行强制换行，对 `Ctrl+Enter` 执行立即提交。
 * 其余首字节按 UTF-8 1–4 字节前导位规则解码为完整 Unicode `Char`（若当前 `chunk` 末尾存在未收齐的 UTF-8 续字节，暂存至 `pending_bytes` 等待下一帧拼接，严禁逐字节强转 `Char` 破坏中文输入）。
 
 ### 3.2 Bracketed Paste（括号粘贴）防锁死与 `CRLF` 清洗规则

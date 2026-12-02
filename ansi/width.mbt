@@ -76,37 +76,45 @@ fn char_is_regional_indicator(ch : Char) -> Bool {
 }
 
 ///|
-fn has_emoji_variation_selector(chars : Array[Char], index : Int32) -> Bool {
-  index + 1 < chars.length() && chars[index + 1] == '\u{fe0f}'
+fn next_char_in_view(s : StringView, i : Int32) -> (Char?, Int32) {
+  match s.get_char(i) {
+    Some(ch) => (Some(ch), i + ch.utf16_len())
+    None => (None, i + 1)
+  }
 }
 
 ///|
-fn is_keycap_emoji(chars : Array[Char], index : Int32) -> Bool {
-  let base = chars[index]
+fn has_emoji_variation_selector_view(s : StringView, next_i : Int32) -> Bool {
+  next_i < s.length() && s[next_i] == 0xFE0F
+}
+
+///|
+fn is_keycap_emoji_view(s : StringView, base : Char, next_i : Int32) -> Bool {
   let is_keycap_base = base == '#' ||
     base == '*' ||
     (base >= '0' && base <= '9')
   if !is_keycap_base {
     return false
   }
-  let suffix = if has_emoji_variation_selector(chars, index) {
-    index + 2
+  let suffix = if has_emoji_variation_selector_view(s, next_i) {
+    next_i + 1
   } else {
-    index + 1
+    next_i
   }
-  suffix < chars.length() && chars[suffix] == '\u{20e3}'
+  suffix < s.length() && s[suffix] == 0x20E3
 }
 
 ///|
-/// Compute terminal cell width of `chars[index]` and update grapheme state.
-fn step_cell_width(
-  chars : Array[Char],
-  index : Int32,
+/// Compute terminal cell width of scalar `ch` (ending at UTF-16 offset `next_i`)
+/// and update grapheme state without allocating intermediate buffers.
+fn step_cell_width_view(
+  s : StringView,
+  ch : Char,
+  next_i : Int32,
   column : Int32,
   join_next : Bool,
   previous_was_regional : Bool,
 ) -> (Int32, Bool, Bool) {
-  let ch = chars[index]
   if ch == '\t' {
     return (8 - column % 8, false, false)
   }
@@ -128,8 +136,8 @@ fn step_cell_width(
   let cell_width : Int32 = if join_next {
     0
   } else if char_is_wide(ch) ||
-    is_keycap_emoji(chars, index) ||
-    has_emoji_variation_selector(chars, index) {
+    is_keycap_emoji_view(s, ch, next_i) ||
+    has_emoji_variation_selector_view(s, next_i) {
     2
   } else {
     1
@@ -140,25 +148,30 @@ fn step_cell_width(
 ///|
 /// Compute display width of a string in terminal cells, ignoring ANSI escape sequences.
 pub fn display_width(input : StringView) -> Int32 {
-  let chars = input.to_owned().to_array()
-  let len = chars.length()
+  let len = input.length()
   let mut width : Int32 = 0
   let mut i : Int32 = 0
   let mut join_next = false
   let mut previous_was_regional = false
   while i < len {
-    if chars[i] == '\u{001b}' {
-      i = skip_ansi_escape(chars, i)
+    if input[i] == 0x1B {
+      i = skip_ansi_escape_view(input, i)
       previous_was_regional = false
       continue
     }
-    let (cell, next_join, next_regional) = step_cell_width(
-      chars, i, width, join_next, previous_was_regional,
-    )
-    width += cell
-    join_next = next_join
-    previous_was_regional = next_regional
-    i += 1
+    let (ch_opt, next_i) = next_char_in_view(input, i)
+    match ch_opt {
+      Some(ch) => {
+        let (cell, next_join, next_regional) = step_cell_width_view(
+          input, ch, next_i, width, join_next, previous_was_regional,
+        )
+        width += cell
+        join_next = next_join
+        previous_was_regional = next_regional
+      }
+      None => ()
+    }
+    i = next_i
   }
   width
 }
@@ -168,8 +181,7 @@ pub fn display_width(input : StringView) -> Int32 {
 /// (respecting VT100 delayed-wrap and early wrapping of wide characters at line end).
 pub fn wrapped_line_count(line : StringView, cols : Int32) -> Int32 {
   let limit : Int32 = if cols < 1 { 1 } else { cols }
-  let chars = line.to_owned().to_array()
-  let len = chars.length()
+  let len = line.length()
   if len == 0 {
     return 1
   }
@@ -179,48 +191,44 @@ pub fn wrapped_line_count(line : StringView, cols : Int32) -> Int32 {
   let mut join_next = false
   let mut prev_reg = false
   while i < len {
-    let ch = chars[i]
-    if ch == '\u{001b}' {
-      i = skip_ansi_escape(chars, i)
+    if line[i] == 0x1B {
+      i = skip_ansi_escape_view(line, i)
       prev_reg = false
       continue
     }
-    if ch == '\n' {
-      rows += 1
-      col = 0
-      join_next = false
-      prev_reg = false
-      i += 1
-      continue
+    let (ch_opt, next_i) = next_char_in_view(line, i)
+    match ch_opt {
+      Some('\n') => {
+        rows += 1
+        col = 0
+        join_next = false
+        prev_reg = false
+      }
+      Some(ch) => {
+        let (cw, nj, pr) = step_cell_width_view(
+          line, ch, next_i, col, join_next, prev_reg,
+        )
+        if cw > 0 && col > 0 && col + cw > limit {
+          rows += 1
+          col = 0
+        }
+        col += cw
+        join_next = nj
+        prev_reg = pr
+      }
+      None => ()
     }
-    let (cw, nj, pr) = step_cell_width(chars, i, col, join_next, prev_reg)
-    if cw > 0 && col > 0 && col + cw > limit {
-      rows += 1
-      col = 0
-    }
-    col += cw
-    join_next = nj
-    prev_reg = pr
-    i += 1
+    i = next_i
   }
   rows
 }
 
 ///|
-fn is_sgr_sequence(chars : Array[Char], start : Int32, end : Int32) -> Bool {
+fn is_sgr_sequence_view(s : StringView, start : Int32, end : Int32) -> Bool {
   end - start >= 3 &&
-  chars[start] == '\u{001b}' &&
-  chars[start + 1] == '[' &&
-  chars[end - 1] == 'm'
-}
-
-///|
-fn slice_to_string(chars : Array[Char], start : Int32, end : Int32) -> String {
-  let buf = StringBuilder()
-  for i in start..<end {
-    buf.write_char(chars[i])
-  }
-  buf.to_string()
+  s[start] == 0x1B &&
+  s[start + 1] == 0x5B &&
+  s[end - 1] == 0x6D
 }
 
 ///|
@@ -233,13 +241,12 @@ fn update_active_sgr(active : Array[String], seq : String) -> Unit {
 }
 
 ///|
-fn wrap_single_line_hard(line : String, max_cols : Int32) -> Array[String] {
+fn wrap_single_line_hard(line : StringView, max_cols : Int32) -> Array[String] {
   let limit : Int32 = if max_cols < 1 { 1 } else { max_cols }
-  if line == "" || display_width(line) <= limit {
-    return [line]
+  if line.is_empty() || display_width(line) <= limit {
+    return [line.to_owned()]
   }
-  let chars = line.to_array()
-  let len = chars.length()
+  let len = line.length()
   let out : Array[String] = []
   let active_sgr : Array[String] = []
   let buf = StringBuilder()
@@ -248,34 +255,42 @@ fn wrap_single_line_hard(line : String, max_cols : Int32) -> Array[String] {
   let mut join_next = false
   let mut prev_reg = false
   while i < len {
-    if chars[i] == '\u{001b}' {
-      let next_i = skip_ansi_escape(chars, i)
-      let seq = slice_to_string(chars, i, next_i)
-      buf.write_string(seq)
-      if is_sgr_sequence(chars, i, next_i) {
-        update_active_sgr(active_sgr, seq)
+    if line[i] == 0x1B {
+      let next_i = skip_ansi_escape_view(line, i)
+      let seq_view = line.unsafe_view(start=i, end=next_i)
+      buf.write_view(seq_view)
+      if is_sgr_sequence_view(line, i, next_i) {
+        update_active_sgr(active_sgr, seq_view.to_owned())
       }
       i = next_i
       prev_reg = false
       continue
     }
-    let (cw, nj, pr) = step_cell_width(chars, i, col, join_next, prev_reg)
-    if cw > 0 && col > 0 && col + cw > limit {
-      if !active_sgr.is_empty() {
-        buf.write_string("\u{001b}[0m")
+    let (ch_opt, next_i) = next_char_in_view(line, i)
+    match ch_opt {
+      Some(ch) => {
+        let (cw, nj, pr) = step_cell_width_view(
+          line, ch, next_i, col, join_next, prev_reg,
+        )
+        if cw > 0 && col > 0 && col + cw > limit {
+          if !active_sgr.is_empty() {
+            buf.write_string("\u{001b}[0m")
+          }
+          out.push(buf.to_string())
+          buf.reset()
+          for seq in active_sgr {
+            buf.write_string(seq)
+          }
+          col = 0
+        }
+        buf.write_char(ch)
+        col += cw
+        join_next = nj
+        prev_reg = pr
       }
-      out.push(buf.to_string())
-      buf.reset()
-      for seq in active_sgr {
-        buf.write_string(seq)
-      }
-      col = 0
+      None => buf.write_view(line.unsafe_view(start=i, end=next_i))
     }
-    buf.write_char(chars[i])
-    col += cw
-    join_next = nj
-    prev_reg = pr
-    i += 1
+    i = next_i
   }
   out.push(buf.to_string())
   out
@@ -285,10 +300,9 @@ fn wrap_single_line_hard(line : String, max_cols : Int32) -> Array[String] {
 /// Hard-wrap text (which may contain newlines and ANSI sequences) to `max_cols`.
 pub fn wrap_ansi(text : StringView, max_cols : Int32) -> Array[String] {
   let limit : Int32 = if max_cols < 1 { 1 } else { max_cols }
-  let raw = text.to_owned()
   let out : Array[String] = []
-  for part in raw.split("\n") {
-    let segs = wrap_single_line_hard(part.to_owned(), limit)
+  for part in text.split("\n") {
+    let segs = wrap_single_line_hard(part, limit)
     for seg in segs {
       out.push(seg)
     }

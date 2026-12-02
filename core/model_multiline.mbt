@@ -209,6 +209,20 @@ pub fn MultiLineModel::on_key(
       }
     }
     Enter => {
+      if event.ctrl && !event.alt {
+        self.last_key_was_return = false
+        return self.try_submit(self.value())
+      }
+      if (event.shift || event.alt) && !event.ctrl {
+        self.last_key_was_return = false
+        self.submit_focused = false
+        let (next_chars, next_cur) = insert_chars_at(self.chars, self.cursor, [
+          '\n',
+        ])
+        self.chars = next_chars
+        self.cursor = next_cur
+        return None
+      }
       if self.show_submit {
         self.last_key_was_return = false
         if self.submit_focused {

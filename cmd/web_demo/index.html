@@ -8,6 +8,14 @@
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css"
     />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/400.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/700.css"
+    />
     <style>
       :root {
         color-scheme: dark;
@@ -145,8 +153,9 @@
       const term = new Terminal({
         convertEol: true,
         cursorBlink: false,
+        customGlyphs: true,
         fontFamily:
-          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+          '"Cascadia Mono", "Cascadia Code", "JetBrains Mono", "Fira Code", "Sarasa Mono SC", "SF Mono", Menlo, Monaco, ui-monospace, Consolas, "Liberation Mono", monospace',
         fontSize: 14,
         theme: {
           background: "#0b0e14",
@@ -157,6 +166,23 @@
       term.loadAddon(fitAddon);
       term.open(document.getElementById("terminal"));
       fitAddon.fit();
+      import("https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.18.0/+esm")
+        .then(({ WebglAddon }) => {
+          const webglAddon = new WebglAddon();
+          webglAddon.onContextLoss(() => webglAddon.dispose());
+          term.loadAddon(webglAddon);
+          term.clearTextureAtlas?.();
+          fitAddon.fit();
+        })
+        .catch(() => {
+          // Gracefully fall back to default DOM renderer when WebGL is unavailable
+        });
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => {
+          term.clearTextureAtlas?.();
+          fitAddon.fit();
+        });
+      }
 
       const statusEl = document.getElementById("statusText");
       const themeSelect = document.getElementById("themeSelect");

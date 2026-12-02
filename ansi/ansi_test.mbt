@@ -206,3 +206,32 @@ test "wrapped_line_count: wide-char early wrap matches wrap_ansi row count (P0-2
   // Embedded newline increments physical rows
   inspect(@ansi.wrapped_line_count("ab\ncd", 10), content="2")
 }
+
+///|
+test "P3-1: StringView slice offset, astral emoji, keycap, tab, DCS, and fast-path strip" {
+  // Sliced StringView with non-zero start offset (astral '🚀' takes 2 UTF-16 code units)
+  let base = "🚀\u{001b}[36m你好1️⃣👨‍👩‍👧🇨🇳\u{001b}[39m🎉"
+  let sliced : StringView = base[2:base.length() - 2]
+  // "你好"(4) + "1️⃣"(2) + "👨‍👩‍👧"(2) + "🇨🇳"(2) = 10
+  inspect(@ansi.display_width(sliced), content="10")
+  inspect(
+    @ansi.strip_ansi(sliced),
+    content="你好1️⃣👨‍👩‍👧🇨🇳",
+  )
+  inspect(@ansi.wrapped_line_count(sliced, 5), content="3")
+  inspect(@ansi.wrap_ansi(sliced, 5).length(), content="3")
+
+  // Keycap without FE0F and keycap with FE0F both count as 2 cells
+  inspect(@ansi.display_width("#\u{20e3}"), content="2")
+  inspect(@ansi.display_width("*️⃣"), content="2")
+  // Tab advances to next multiple of 8
+  inspect(@ansi.display_width("ab\tcd"), content="10")
+  // DCS string terminated by ST contributes 0 width
+  inspect(@ansi.display_width("\u{001b}P+q544e\u{001b}\\ok"), content="2")
+  // Fast-path strip without any ESC returns identical string
+  inspect(@ansi.strip_ansi("plain 中文 🚀"), content="plain 中文 🚀")
+  inspect(
+    @ansi.strip_destructive_ansi("plain 中文 🚀"),
+    content="plain 中文 🚀",
+  )
+}

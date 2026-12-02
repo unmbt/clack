@@ -901,3 +901,129 @@ test "InlineDiffRenderer: moves up exact physical rows after CJK early wrap (P0-
     content="\u{001b}[3A\r\u{001b}[2K\u{001b}[J",
   )
 }
+
+///|
+test "InlineDiffRenderer: common-prefix skipping, pure append, pure truncation, wrapped prefix/tail (P3-2)" {
+  let r = @core.InlineDiffRenderer()
+  // Initial 3-line frame
+  ignore(r.patch(["header", "row1", "row2"], 40, sync_output=false))
+  // Partial diff: "header" unchanged -> move up only 1 row (row2 -> row1), leave "header" untouched
+  inspect(
+    r.patch(["header", "row1-new", "row2-new"], 40, sync_output=false),
+    content="\u{001b}[1A\r\u{001b}[Jrow1-new\r\nrow2-new",
+  )
+  // Pure append (TaskLog streaming pattern): zero cursor-up, zero erase, direct \r\n append
+  inspect(
+    r.patch(
+      ["header", "row1-new", "row2-new", "row3", "row4"],
+      40,
+      sync_output=false,
+    ),
+    content="\r\nrow3\r\nrow4",
+  )
+  // Pure truncation (5 -> 2 lines): keeps "header" untouched, redraws "row1-new" and clears below
+  inspect(
+    r.patch(["header", "row1-new"], 40, sync_output=false),
+    content="\u{001b}[3A\r\u{001b}[Jrow1-new",
+  )
+  // Subsequent commit still knows exact total physical rows (2 -> \x1b[1A)
+  inspect(
+    r.commit(["done"], 40, sync_output=false),
+    content="\u{001b}[1A\r\u{001b}[Jdone\r\n",
+  )
+
+  // Wrapped CJK line in unchanged prefix + wrapped CJK line in changed tail
+  let rw = @core.InlineDiffRenderer()
+  // "aaaa中aa中" = 3 physical rows at cols=5; "0123456789" = 2 rows; "tail" = 1 row -> total 6
+  ignore(rw.patch(["aaaa中aa中", "0123456789", "tail"], 5, sync_output=false))
+  // Prefix "aaaa中aa中" (3 rows) unchanged; tail was 3 rows -> moves up 2 rows (\x1b[2A)
+  inspect(
+    rw.patch(["aaaa中aa中", "ok"], 5, sync_output=false),
+    content="\u{001b}[2A\r\u{001b}[Jok",
+  )
+  // Pure truncation to single line falls back to full erase from top (total was 4 -> \x1b[3A)
+  inspect(
+    rw.patch(["aaaa中aa中"], 5, sync_output=false),
+    content="\u{001b}[3A\r\u{001b}[Jaaaa中aa中",
+  )
+  // Width change disables prefix skipping and rewrites from top (3 rows -> \x1b[2A)
+  inspect(
+    rw.patch(["aaaa中aa中", "next"], 20, sync_output=false),
+    content="\u{001b}[2A\r\u{001b}[Jaaaa中aa中\r\nnext",
+  )
+}
+
+///|
+test "KeyDecoder: CSI u & modifyOtherKeys + MultiLineModel Shift/Ctrl+Enter (P3-3)" {
+  let dec = @core.KeyDecoder()
+  // Shift+Enter, Ctrl+Enter, Alt+Enter, plain CSI u Enter
+  let enters = dec.feed(b"\x1b[13;2u\x1b[13;5u\x1b[13;3u\x1b[13u")
+  debug_inspect(
+    enters.map(e => (e.code, e.ctrl, e.alt, e.shift)),
+    content=(
+      #|[
+      #|  (Enter, false, false, true),
+      #|  (Enter, true, false, false),
+      #|  (Enter, false, true, false),
+      #|  (Enter, false, false, false),
+      #|]
+    ),
+  )
+
+  // xterm modifyOtherKeys=2 for Shift+Enter and Ctrl+Enter
+  let mok = dec.feed(b"\x1b[27;2;13~\x1b[27;5;13~")
+  debug_inspect(
+    mok.map(e => (e.code, e.ctrl, e.shift)),
+    content="[(Enter, false, true), (Enter, true, false)]",
+  )
+
+  // CSI u special keys, CapsLock high bit (64+2=66), shifted alternate key, Ctrl+C/Ctrl+A
+  let specials = dec.feed(
+    b"\x1b[9;2u\x1b[27u\x1b[127;5u\x1b[99;5u\x1b[97;5u\x1b[97:65;2u\x1b[98;2u\x1b[13;66u",
+  )
+  debug_inspect(
+    specials.map(e => (e.code, e.ctrl, e.shift)),
+    content=(
+      #|[
+      #|  (BackTab, false, true),
+      #|  (Escape, false, false),
+      #|  (Backspace, true, false),
+      #|  (Char('c'), true, false),
+      #|  (Home, true, false),
+      #|  (Char('A'), false, true),
+      #|  (Char('B'), false, true),
+      #|  (Enter, false, true),
+      #|]
+    ),
+  )
+
+  // Key release events (:3) and standalone Kitty PUA modifier presses (57441) are ignored
+  let ignored = dec.feed(b"\x1b[13;2:3u\x1b[1;1:3A\x1b[57441u\x1b[57414;5u")
+  debug_inspect(
+    ignored.map(e => (e.code, e.ctrl, e.shift)),
+    content="[(Enter, true, false)]",
+  )
+
+  // Split across chunks
+  inspect(dec.feed(b"\x1b[13").length(), content="0")
+  debug_inspect(
+    dec.feed(b";2u").map(e => (e.code, e.shift)),
+    content="[(Enter, true)]",
+  )
+
+  // End-to-end MultiLineModel via InlineDriver: Shift+Enter inserts consecutive blank lines, Ctrl+Enter submits
+  let ml = @core.MultiLineModel("Notes", show_submit=false)
+  let driver = @core.InlineDriver(
+    ml.as_adapter(),
+    theme=@core.ClackTheme(),
+    styler=@ansi.Styler(level=None),
+    cols=60,
+    rows=20,
+    sync_output=false,
+  )
+  ignore(driver.start())
+  let (_, r1) = driver.feed(b"hi\x1b[13;2u\x1b[13;2uworld")
+  debug_inspect(r1, content="None")
+  let (_, r2) = driver.feed(b"\x1b[13;5u")
+  debug_inspect(r2, content="Some(Submitted(\"hi\\n\\nworld\"))")
+}
