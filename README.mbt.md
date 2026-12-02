@@ -63,7 +63,7 @@ moon add unmbt/clack
 
 在可执行包的 `moon.pkg` 中导入 `unmbt/clack` 与 `moonbitlang/core/async`：
 
-```moonbit
+```moonbit nocheck
 import {
   "moonbitlang/core/async",
   "unmbt/clack",
@@ -253,7 +253,7 @@ moon add unmbt/clack
 
 Import `unmbt/clack` and `moonbitlang/core/async` in your executable package's `moon.pkg`:
 
-```moonbit
+```moonbit nocheck
 import {
   "moonbitlang/core/async",
   "unmbt/clack",
@@ -271,18 +271,22 @@ Below is an executable wizard example **compiled and verified by `moon test`** u
 ```mbt check
 ///|
 async test "README wizard with StepBack example" {
-  let vt = @clack.VirtualTerminal([b"my-cli", b"\r", b"\x1b[Z", b"-v2", b"\r", b"y"])
+  let vt = @clack.VirtualTerminal([
+    b"my-cli", b"\r", b"\x1b[Z", b"-v2", b"\r", b"y",
+  ])
   let session = @clack.Session(term=vt, color_level=None)
   let steps : Array[@clack.Step[(String, Bool)]] = [
     @clack.Step("name", (st, s, allow_back) => {
-      match @clack.text("Project name", initial_value=st.0, allow_back~, session=s) {
+      match
+        @clack.text("Project name", initial_value=st.0, allow_back~, session=s) {
         Submitted(name) => Submitted((name, st.1))
         Cancelled => Cancelled
         StepBack => StepBack
       }
     }),
     @clack.Step("confirm", (st, s, allow_back) => {
-      match @clack.confirm("Initialize git repository?", allow_back~, session=s) {
+      match
+        @clack.confirm("Initialize git repository?", allow_back~, session=s) {
         Submitted(ok) => Submitted((st.0, ok))
         Cancelled => Cancelled
         StepBack => StepBack
