@@ -1,8 +1,8 @@
 # unmbt/clack 架构审查与优化清单（P0–P3）
 
-> **审查日期**：2026-12-01  
+> **审查日期**：2026-12-01（P0/P1 更新：2026-12-02）  
 > **基线版本**：`unmbt/clack@0.2.0`  
-> **实证基线**：`moon check --deny-warn`、`moon test`（`native` / `js` / `wasm` 均为 43/43；`wasm-gc` 下 `ansi` 5/5、`core` 15/15）与 `moon build`（`cmd/demo`、`cmd/web_demo`）全部通过。
+> **实证基线**：`moon check --deny-warn`、`moon test`（`native` 50/50、`js` 50/50、`wasm` 51/51、`wasm-gc` 下 `ansi`+`core`+`cmd/wasm_demo` 24/24）、`moon build`（`cmd/demo`、`cmd/web_demo`、`cmd/wasm_demo` `wasm` release 99 KB / `wasm-gc` release 64 KB 零 WASI imports）全部通过。
 
 ---
 
@@ -12,8 +12,8 @@
 | :--- | :---: | :--- | :--- |
 | **`native`** | ✅ | **完整交互（一等公民）** | Windows Win32 Console + POSIX termios + `core/async/stdio` + `core/async/fs` |
 | **`js`** | ✅ | **CLI + 浏览器双端可用** | Node/Bun/Deno CLI 走 `JsTerminal`；浏览器走 `CallbackTerminal` + `cmd/web_demo` (`js_async`)；浏览器下 `path()` 需改用 `path_with()` |
-| **`wasm`** | ✅ | **WASI 默认非交互降级；浏览器仅纯核直跑** | `WasmTerminal::is_tty()` 硬编码 `false`、`size()` 硬编码 `(80, 24)`；`term`/`prompts` 引入 WASI `stdio`/`fs`；`cmd/web_demo` 尚无 `wasm` 侧 `#export_name` 导出 |
-| **`wasm-gc`** | ✅（仅纯核） | **仅 `ansi` + `core`（`InlineDriver[T]`）** | `moonbitlang/core/async` 暂不支持 `wasm-gc` |
+| **`wasm`** | ✅ | **WASI 尺寸回退 + 浏览器纯核 Wasm 完整交互** | `WasmTerminal::size()` 优先解析 `COLUMNS`/`LINES` 再回退 `(80, 24)`；纯核 `cmd/wasm_demo` 零 WASI imports（`imports=[]`，release 99 KB） |
+| **`wasm-gc`** | ✅（纯核 + 浏览器 Demo） | **`ansi` + `core` + `cmd/wasm_demo` 零拷贝交互** | `use-js-builtin-string` + `importedStringConstants: "_"`（`imports=[]`，release 64 KB）；`core/async` 暂不支持 `wasm-gc` |
 
 ---
 
@@ -57,43 +57,32 @@
 
 ### P1：跨后端能力补齐（Wasm / JS / Native）
 
-- [ ] **P1-1：补齐浏览器 Wasm 导出入口与 WASI 尺寸回退**
+- [x] **P1-1：补齐浏览器 Wasm 导出入口与 WASI 尺寸回退**
   - **涉及位置**：
-    - `cmd/web_demo/moon.pkg`、`cmd/web_demo/demo.mbt`、`cmd/web_demo/demo_js.mbt`
-    - `term/term_wasm.mbt`
-  - **问题说明**：
-    - `cmd/web_demo` 虽声明 `supported_targets = "-all+js+wasm"`，但 `wasm` 目标未导出任何 `#export_name` 函数，且依赖 `term`/`prompts` 会拖入 WASI imports；
-    - `WasmTerminal::size()` 固定返回 `(80, 24)`，忽略 `COLUMNS` / `LINES` 环境变量。
-  - **改进建议**：
-    - 若定位需要浏览器 Wasm Demo，拆分或新增仅依赖 `ansi` + `core`（`InlineDriver[T]`）的纯核 Wasm 导出层（同时兼容 `wasm` 与 `wasm-gc`，零 WASI 依赖）；
-    - `WasmTerminal::size()` 优先解析 `COLUMNS` / `LINES` 环境变量再回退 `(80, 24)`。
+    - `cmd/web_demo/moon.pkg`、`cmd/wasm_demo/*`（`session.mbt`、`bridge_wasm.mbt`、`bridge_wasm_gc.mbt`、`index.html`、`session_test.mbt`）
+    - `term/term_wasm.mbt`、`term/term_wbtest.mbt`
+  - **已完成落盘**：
+    - `cmd/web_demo` 收敛为 `supported_targets = "-all+js"`（Route A 完整异步 JS）；
+    - 新增零 WASI 依赖纯核浏览器 Demo `cmd/wasm_demo`（Route B，仅依赖 `ansi` + `core::InlineDriver[T]`），同时导出 `--target wasm`（Wasm 1.0 MVP 标量 UTF-8 桥接，release 99 KB，`imports=[]`）与 `--target wasm-gc`（`use-js-builtin-string: true` + `importedStringConstants: "_"` 零拷贝 JS String，release 64 KB，`imports=[]`），附带 `cmd/wasm_demo/index.html`（`xterm.js` + `FitAddon`）并通过 Node `WebAssembly.instantiate` E2E 实测；
+    - `WasmTerminal::size()` 优先解析 `COLUMNS` / `LINES` 环境变量再回退 `(80, 24)`，附带白盒测试。
 
-- [ ] **P1-2：`prompts/path_js.mbt` 兼容性与阻塞风险评估**
-  - **涉及位置**：`prompts/path_js.mbt`
-  - **问题说明**：`process.getBuiltinModule("node:fs")` 仅在 Node >= 20.16 / 22.3 可用；较旧 Node ESM 环境无 `require` 时会静默返回空数组。且 `readdirSync` / `lstatSync` 在大目录下会同步阻塞 JS 事件循环。
-  - **改进建议**：在 README / 文档中注明 Node.js 版本要求，或在 JS 目标下评估使用 `js_async` + `node:fs/promises` 异步列目录。
+- [x] **P1-2：`prompts/path_js.mbt` 兼容性与阻塞风险评估**
+  - **涉及位置**：`prompts/moon.pkg`、`prompts/path_js.mbt`、`prompts/path.mbt`、`README.mbt.md`、`prompts/prompts_test.mbt`
+  - **已完成落盘**：
+    - 在 `prompts/moon.pkg` 引入 `#cfg(target="js") "moonbitlang/core/async/js_async"`，将 `prompts/path_js.mbt` 改造为基于 `@js_async.run_promise` + 动态 `import("node:" + "fs/promises")` + `readdir(dir, { withFileTypes: true })` 的非阻塞异步实现（兼容 Node 18+ ESM / Deno / Bun，浏览器安全降级且不破坏打包器静态分析）；
+    - 在文档与注释中标明运行时要求，并补充跨目标 `@prompts.path` 自动化测试。
 
-- [ ] **P1-3：Native FFI 零拷贝写入与 `raw_active` 引用计数**
+- [x] **P1-3：Native FFI 零拷贝写入与 `raw_active` 引用计数**
   - **涉及位置**：`term/term_native.mbt`、`term/native_stub.c`
-  - **问题说明**：
-    - `native_write_sync` 每次将 `Bytes` 逐字节复制到新分配的 `FixedArray[Byte]` 再传给 C；
-    - C 侧 `g_clack_raw_active` 为布尔开关，嵌套或多实例 `NativeTerminal` 可能导致提前退出 raw mode。
-  - **改进建议**：C FFI 直接 `#borrow(buf)` 接收 `Bytes`（`const uint8_t *`）消除拷贝；将 `g_clack_raw_active` 改为引用计数（`g_clack_raw_depth`）。
+  - **已完成落盘**：
+    - `clack_tty_write_utf8_ffi` 直接 `#borrow(buf)` 接收 `Bytes` 消除 `FixedArray[Byte]` 分配与逐字节拷贝；
+    - Windows 与 POSIX 分支均将 `g_clack_raw_active` 升级为引用计数 `g_clack_raw_depth`（退出仅归零时恢复，异常/`atexit`/信号钩子强制清零恢复）。
 
-- [ ] **P1-4：评估接入标准库 `moonbitlang/core/async/tty` 解决 Native 底层痛点**
-  - **涉及位置**：`term/moon.pkg`、`term/term_native.mbt`、`term/native_stub.c`、`prompts/prompts.mbt`
-  - **背景**：工具链升级至 `moon 0.1.20261126` 后，标准库已内置 `moonbitlang/core/async/tty`（零第三方依赖、与 `core/async` 共享事件循环，并已被 `moonbit-community/tty` 验证可实现 Native 零 C stub）。
-  - **可解决的现有痛点**：
-    1. **彻底消除 50ms 轮询 `resize` 与 Windows 无事件短板**：替换 `term_native.mbt` 中 `NativeTerminal::wait_resize` 的 `@async.sleep(50)` 轮询以及 Windows 下 `clack_tty_take_resized_ffi()` 恒返回 `0` 的现状，直接使用 `core/async/tty` 的事件驱动 `wait_resize()`（Unix `SIGWINCH` 唤醒事件循环，Windows 通过 `ReadConsoleInputJob` 原生接收 `WINDOW_BUFFER_SIZE_EVENT`）。
-    2. **Windows 真可取消的原始控制台读取与代理对处理**：替代当前基于 `@stdio.stdin.read()` 的读取路径，由标准库 `ReadConsoleInputJob` 提供带取消句柄的原生控制台输入读取和 UTF-16 代理对拼合。
-    3. **大幅缩减甚至移除 `term/native_stub.c`（333 行跨平台 C 代码）**：省去自行维护 termios、`ioctl(TIOCGWINSZ)`、`SIGWINCH`、Win32 `ConsoleMode` 与 `WriteConsoleW` 的维护负担，并自然收敛 `P1-3` 的 FFI 拷贝与单实例状态问题。
-    4. **内置事件循环退出自动恢复**：`core/async/tty` 在事件循环退出钩子中自动恢复首次 `open()` 保存的终端状态。
-  - **切换前需权衡的约束与前置条件**：
-    1. **`is_tty` 语义差异与上游依赖**：`core/async/tty::open()` 直接打开控制终端（`/dev/tty` 或 `CONIN$`/`CONOUT$`），在 `stdout` 被管道重定向时仍可能打开成功，无法直接替代 `isatty(stdin) && isatty(stdout)` 触发 `NonInteractivePolicy`。需先向上游 `moonbitlang/core/async` 推进暴露 `stdio` 内部已有的 `IoHandle::kind() == Console` / `is_tty()` 能力（或在过渡期仅保留极小的 `isatty` stub）。
-    2. **Windows `ENABLE_QUICK_EDIT_MODE` 取舍**：`core/async/tty` 的 `make_raw()` 会清除 `ENABLE_QUICK_EDIT_MODE`（ADR-004 中 `clack` 为内联选字复制刻意保留了该标志），需评估是否接受该行为变化。
-    3. **原始模式下的换行行为**：`core/async/tty` 关闭 POSIX `OPOST` 并开启 Windows `DISABLE_NEWLINE_AUTO_RETURN`；`InlineDiffRenderer` 已统一输出 `\r\n`，但需逐项审计原始模式期间的所有 `prompts`/`spinner` 输出路径确保无裸 `\n`。
-    4. **异常退出时的 VT 私有模式清理**：`core/async/tty` 退出钩子仅恢复 termios / ConsoleMode，不会发送 `\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?2026l`，需确保 MoonBit 侧 `defer` + `nocancel` 清理覆盖全部取消路径。
-  - **验收标准**：在 Windows 实机（中文 IME、拖拽缩放窗口、管道重定向）与 Linux/macOS PTY 下验证零轮询 `resize`、`with_timeout` 取消以及非交互降级均行为正确，且 `clack` 保持零第三方依赖与全四目标构建通过。
+- [x] **P1-4：评估接入标准库 `moonbitlang/core/async/tty` 解决 Native 底层痛点**
+  - **涉及位置**：`docs/decisions/005-core-async-tty-evaluation.md`、`docs/decisions/README.md`
+  - **评估结论（详见 [ADR-005](./decisions/005-core-async-tty-evaluation.md)）**：
+    - 基于 `moon 0.1.20261126` 标准库源码逐行审计，结论为 **Deferred（暂缓迁移，维持并加固 ADR-004 原生 stub）**；
+    - 实证 4 项阻塞点：`core/async/stdio` 尚未暴露 `is_tty()`、`core/async/tty` 清除 Windows `ENABLE_QUICK_EDIT_MODE` 且 `leave_raw_mode()` 恢复时未补 `ENABLE_EXTENDED_FLAGS`、关闭 `OPOST`/`DISABLE_NEWLINE_AUTO_RETURN` 与现有裸 `\n` 输出路径冲突、以及 `Tty::wait_resize()` 为单任务多路复用模型且缺信号级 VT 清理；已整理上游前置改进清单待后续条件成熟再切换。
 
 ---
 

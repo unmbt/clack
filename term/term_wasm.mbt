@@ -14,8 +14,35 @@ pub impl Terminal for WasmTerminal with fn is_tty(_self) {
 }
 
 ///|
+fn parse_positive_env_int(raw : String?, fallback : Int32) -> Int32 {
+  guard raw is Some(s) else { return fallback }
+  let trimmed = s.trim()
+  if trimmed.length() == 0 {
+    return fallback
+  }
+  let mut acc : Int32 = 0
+  for ch in trimmed {
+    if ch < '0' || ch > '9' {
+      return fallback
+    }
+    let digit = ch.to_int() - '0'.to_int()
+    if acc > 100_000 {
+      return fallback
+    }
+    acc = acc * 10 + digit
+  }
+  if acc > 0 && acc <= 100_000 {
+    acc
+  } else {
+    fallback
+  }
+}
+
+///|
 pub impl Terminal for WasmTerminal with fn size(_self) {
-  (80, 24)
+  let cols = parse_positive_env_int(@env.get_env_var("COLUMNS"), 80)
+  let rows = parse_positive_env_int(@env.get_env_var("LINES"), 24)
+  (cols, rows)
 }
 
 ///|
@@ -62,6 +89,11 @@ pub impl Terminal for WasmTerminal with fn write_final(_self, data) {
       _ => ()
     }
   })
+}
+
+///|
+fn notify_async_loop() -> Unit {
+  ()
 }
 
 ///|

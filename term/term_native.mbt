@@ -18,7 +18,7 @@ extern "C" fn clack_tty_take_resized_ffi() -> Int32 = "clack_tty_take_resized"
 
 ///|
 #borrow(buf)
-extern "C" fn clack_tty_write_utf8_ffi(buf : FixedArray[Byte], len : Int32) = "clack_tty_write_utf8"
+extern "C" fn clack_tty_write_utf8_ffi(buf : Bytes, len : Int32) = "clack_tty_write_utf8"
 
 ///|
 fn native_write_sync(data : StringView) -> Unit {
@@ -27,11 +27,7 @@ fn native_write_sync(data : StringView) -> Unit {
   if len == 0 {
     return
   }
-  let buf : FixedArray[Byte] = FixedArray::make(len, b'\x00')
-  for i in 0..<len {
-    buf[i] = encoded[i]
-  }
-  clack_tty_write_utf8_ffi(buf, len)
+  clack_tty_write_utf8_ffi(encoded, len)
 }
 
 ///|
@@ -135,6 +131,11 @@ pub impl Terminal for NativeTerminal with fn wait_resize(self) {
       return Some((cur_cols, cur_rows))
     }
   }
+}
+
+///|
+fn notify_async_loop() -> Unit {
+  ()
 }
 
 ///|

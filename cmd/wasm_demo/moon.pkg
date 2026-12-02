@@ -1,0 +1,15 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+  "unmbt/clack/ansi",
+  "unmbt/clack/core",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "wasm-gc": { "use-js-builtin-string": true } },
+  targets: {
+    "bridge_wasm.mbt": [ "wasm" ],
+    "bridge_wasm_gc.mbt": [ "wasm-gc" ],
+  },
+)

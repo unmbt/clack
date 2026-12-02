@@ -122,6 +122,14 @@ pub impl Terminal for JsTerminal with fn env_get(_self, key) {
 }
 
 ///|
+/// Wake the `core/async` JS coroutine scheduler after an external JS callback
+/// (e.g. `xterm.onData`, `xterm.onResize`, `process.stdin.on("data")`) pushes
+/// into an `@aqueue.Queue`.
+fn notify_async_loop() -> Unit {
+  ignore(@js_async.Promise::from_async(() => ()))
+}
+
+///|
 pub impl Terminal for JsTerminal with fn enter_raw_mode(self) {
   if self.raw_active {
     return
@@ -132,9 +140,24 @@ pub impl Terminal for JsTerminal with fn enter_raw_mode(self) {
   let q = self.input_queue
   let rq = self.resize_queue
   let detach_fn = js_attach_tty(
-    fn(bytes) { ignore(q.try_put(Some(bytes))) catch { _ => () } },
-    fn() { ignore(q.try_put(None)) catch { _ => () } },
-    fn(cols, rows) { ignore(rq.try_put(Some((cols, rows)))) catch { _ => () } },
+    fn(bytes) {
+      ignore(q.try_put(Some(bytes))) catch {
+        _ => ()
+      }
+      notify_async_loop()
+    },
+    fn() {
+      ignore(q.try_put(None)) catch {
+        _ => ()
+      }
+      notify_async_loop()
+    },
+    fn(cols, rows) {
+      ignore(rq.try_put(Some((cols, rows)))) catch {
+        _ => ()
+      }
+      notify_async_loop()
+    },
   )
   self.detach = Some(detach_fn)
   self.raw_active = true

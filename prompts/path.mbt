@@ -230,8 +230,9 @@ pub async fn path_with(
 
 ///|
 /// Interactive filesystem path prompt (1:1 upstream `@clack/prompts` `path`).
-/// Uses `moonbitlang/core/async/fs` on `native`/`wasm` and Node `node:fs` on `js`
-/// (with an empty fallback in browsers).
+/// Uses `moonbitlang/core/async/fs` on `native`/`wasm` and async
+/// `node:fs/promises` (Node.js 18+ ESM / Deno / Bun) via `core/async/js_async`
+/// on `js` (returning an empty listing in browsers — use `path_with` there).
 pub async fn path(
   message : String,
   root? : String,

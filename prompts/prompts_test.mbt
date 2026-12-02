@@ -750,3 +750,16 @@ async test "prompts P0-1 & P0-3 regressions: active resize wakeup (cols & rows) 
   inspect(ft.raw_mode, content="false")
   inspect(ft.leave_called, content="true")
 }
+
+///|
+async test "prompts P1-2: async platform path() resolves workspace entries without blocking" {
+  let vt = @term.VirtualTerminal([b"\r"], tty=true)
+  let s = @prompts.Session(term=vt, color_level=None)
+  let res = @prompts.path(
+    "Pick manifest",
+    root=".",
+    initial_value="moon.mod",
+    session=s,
+  )
+  debug_inspect(res, content="Submitted(\"moon.mod\")")
+}

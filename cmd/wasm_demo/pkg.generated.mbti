@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "unmbt/clack/cmd/wasm_demo"
+
+import {
+  "unmbt/clack/ansi",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct WasmDemoSession {
+  // private fields
+}
+pub fn WasmDemoSession::WasmDemoSession(cols? : Int32, rows? : Int32, minimal? : Bool, color_level? : @ansi.ColorLevel) -> Self
+pub fn WasmDemoSession::feed(Self, BytesView) -> String
+pub fn WasmDemoSession::feed_text(Self, StringView) -> String
+pub fn WasmDemoSession::flush_escape(Self) -> String
+pub fn WasmDemoSession::has_pending_escape(Self) -> Bool
+pub fn WasmDemoSession::is_done(Self) -> Bool
+pub fn WasmDemoSession::resize(Self, Int32, Int32) -> String
+pub fn WasmDemoSession::start(Self) -> String
+
+// Type aliases
+
+// Traits

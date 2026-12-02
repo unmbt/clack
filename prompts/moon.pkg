@@ -11,12 +11,18 @@ import {
   "moonbitlang/core/async/fs",
 }
 
+#cfg(target="js")
+import {
+  "moonbitlang/core/async/js_async",
+}
+
 supported_targets = "-all+native+js+wasm"
 
 options(
   "allow-experimental-packages": [
     "moonbitlang/core/async",
     "moonbitlang/core/async/fs",
+    "moonbitlang/core/async/js_async",
   ],
   targets: { "path_fs.mbt": [ "native", "wasm" ], "path_js.mbt": [ "js" ] },
 )

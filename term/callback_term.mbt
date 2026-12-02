@@ -48,6 +48,7 @@ pub fn CallbackTerminal::push_input(
   ignore(self.input_queue.try_put(Some(chunk))) catch {
     _ => ()
   }
+  notify_async_loop()
 }
 
 ///|
@@ -73,6 +74,7 @@ pub fn CallbackTerminal::set_size(
     ignore(self.resize_queue.try_put(Some((next_cols, next_rows)))) catch {
       _ => ()
     }
+    notify_async_loop()
   }
 }
 
@@ -84,6 +86,7 @@ pub fn CallbackTerminal::close(self : CallbackTerminal) -> Unit {
   ignore(self.resize_queue.try_put(None)) catch {
     _ => ()
   }
+  notify_async_loop()
 }
 
 ///|

@@ -10,6 +10,11 @@ import {
   "moonbitlang/core/async/stdio",
 }
 
+#cfg(target="js")
+import {
+  "moonbitlang/core/async/js_async",
+}
+
 import {
   "moonbitlang/core/async",
   "unmbt/clack/core",
@@ -21,6 +26,7 @@ options(
   "allow-experimental-packages": [
     "moonbitlang/core/async",
     "moonbitlang/core/async/aqueue",
+    "moonbitlang/core/async/js_async",
     "moonbitlang/core/async/stdio",
   ],
   "native-stub": [ "native_stub.c" ],
@@ -28,5 +34,6 @@ options(
     "term_native.mbt": [ "native" ],
     "term_js.mbt": [ "js" ],
     "term_wasm.mbt": [ "wasm" ],
+    "term_wbtest.mbt": [ "wasm" ],
   },
 )

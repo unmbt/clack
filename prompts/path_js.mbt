@@ -1,58 +1,89 @@
 ///|
-extern "js" fn js_fs_exists(p : String) -> Bool =
-  #| (p) => {
+extern "js" fn js_fs_exists_async(
+  p : String,
+  _signal : @js_async.AbortSignal,
+) -> @js_async.Promise[Bool] =
+  #| async (p, _signal) => {
   #|   try {
-  #|     const fs = (typeof process !== "undefined" && typeof process.getBuiltinModule === "function")
-  #|       ? process.getBuiltinModule("node:fs")
-  #|       : (typeof require === "function" ? require("node:fs") : null);
-  #|     return !!(fs && fs.existsSync(p));
-  #|   } catch (_) { return false; }
+  #|     const hasNodeRuntime =
+  #|       (typeof process !== "undefined" && !!process.versions) ||
+  #|       typeof Deno !== "undefined";
+  #|     if (!hasNodeRuntime) return false;
+  #|     const modName = "node:" + "fs/promises";
+  #|     const fs = await import(modName);
+  #|     await fs.access(p);
+  #|     return true;
+  #|   } catch (_) {
+  #|     return false;
+  #|   }
   #| }
 
 ///|
-extern "js" fn js_fs_is_dir(p : String) -> Bool =
-  #| (p) => {
+extern "js" fn js_fs_is_dir_async(
+  p : String,
+  _signal : @js_async.AbortSignal,
+) -> @js_async.Promise[Bool] =
+  #| async (p, _signal) => {
   #|   try {
-  #|     const fs = (typeof process !== "undefined" && typeof process.getBuiltinModule === "function")
-  #|       ? process.getBuiltinModule("node:fs")
-  #|       : (typeof require === "function" ? require("node:fs") : null);
-  #|     return !!(fs && fs.lstatSync(p).isDirectory());
-  #|   } catch (_) { return false; }
+  #|     const hasNodeRuntime =
+  #|       (typeof process !== "undefined" && !!process.versions) ||
+  #|       typeof Deno !== "undefined";
+  #|     if (!hasNodeRuntime) return false;
+  #|     const modName = "node:" + "fs/promises";
+  #|     const fs = await import(modName);
+  #|     const st = await fs.lstat(p);
+  #|     return !!(st && st.isDirectory());
+  #|   } catch (_) {
+  #|     return false;
+  #|   }
   #| }
 
 ///|
-extern "js" fn js_fs_list_dir(dir : String) -> FixedArray[String] =
-  #| (dir) => {
+extern "js" fn js_fs_list_dir_async(
+  dir : String,
+  _signal : @js_async.AbortSignal,
+) -> @js_async.Promise[FixedArray[String]] =
+  #| async (dir, _signal) => {
   #|   try {
-  #|     const fs = (typeof process !== "undefined" && typeof process.getBuiltinModule === "function")
-  #|       ? process.getBuiltinModule("node:fs")
-  #|       : (typeof require === "function" ? require("node:fs") : null);
-  #|     if (!fs) return [];
-  #|     const names = fs.readdirSync(dir).sort();
+  #|     const hasNodeRuntime =
+  #|       (typeof process !== "undefined" && !!process.versions) ||
+  #|       typeof Deno !== "undefined";
+  #|     if (!hasNodeRuntime) return [];
+  #|     const modName = "node:" + "fs/promises";
+  #|     const fs = await import(modName);
+  #|     const entries = await fs.readdir(dir, { withFileTypes: true });
+  #|     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   #|     const out = [];
-  #|     for (const name of names) {
-  #|       const full = dir.endsWith("/") || dir.endsWith("\\") ? dir + name : dir + "/" + name;
-  #|       let isDir = false;
-  #|       try { isDir = fs.lstatSync(full).isDirectory(); } catch (_) {}
-  #|       out.push((isDir ? "D:" : "F:") + name);
+  #|     for (const entry of entries) {
+  #|       out.push((entry.isDirectory() ? "D:" : "F:") + entry.name);
   #|     }
   #|     return out;
-  #|   } catch (_) { return []; }
+  #|   } catch (_) {
+  #|     return [];
+  #|   }
   #| }
 
 ///|
-fn platform_exists(p : String) -> Bool {
-  js_fs_exists(p)
+async fn platform_exists(p : String) -> Bool {
+  @js_async.run_promise(fn(signal) { js_fs_exists_async(p, signal) }) catch {
+    _ => false
+  }
 }
 
 ///|
-fn platform_is_dir(p : String) -> Bool {
-  js_fs_is_dir(p)
+async fn platform_is_dir(p : String) -> Bool {
+  @js_async.run_promise(fn(signal) { js_fs_is_dir_async(p, signal) }) catch {
+    _ => false
+  }
 }
 
 ///|
-fn platform_list_dir(dir : String) -> Array[PathEntry] {
-  let raw = js_fs_list_dir(dir)
+async fn platform_list_dir(dir : String) -> Array[PathEntry] {
+  let raw : FixedArray[String] = @js_async.run_promise(fn(signal) {
+    js_fs_list_dir_async(dir, signal)
+  }) catch {
+    _ => []
+  }
   let out : Array[PathEntry] = []
   for item in raw {
     if item.has_prefix("D:") {

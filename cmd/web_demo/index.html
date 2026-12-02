@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>unmbt/clack · Full Async JS Browser Demo</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1117;
+        --panel: #161b26;
+        --border: #2a3142;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --accent: #38bdf8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 24px 16px;
+        gap: 16px;
+      }
+      header {
+        width: 100%;
+        max-width: 920px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 600;
+      }
+      .subtitle {
+        color: var(--muted);
+        font-size: 0.85rem;
+        margin-top: 2px;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      select,
+      button,
+      a.btn {
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 12px;
+        font-size: 0.85rem;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button:hover,
+      select:hover,
+      a.btn:hover {
+        border-color: var(--accent);
+      }
+      .terminal-shell {
+        width: 100%;
+        max-width: 920px;
+        height: 520px;
+        background: #0b0e14;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+      }
+      #terminal {
+        flex: 1;
+        min-height: 0;
+      }
+      .status {
+        width: 100%;
+        max-width: 920px;
+        font-size: 0.8rem;
+        color: var(--muted);
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      code {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>unmbt/clack · Full Async JS Browser Demo</h1>
+        <div class="subtitle">
+          Route A · <code>CallbackTerminal</code> + <code>core/async</code> + <code>run_wizard</code> + <code>with_spinner</code>
+        </div>
+      </div>
+      <div class="controls">
+        <select id="themeSelect" title="Prompt theme">
+          <option value="clack">Theme: ClackTheme</option>
+          <option value="minimal">Theme: MinimalTheme</option>
+        </select>
+        <button id="restartBtn" type="button">Restart</button>
+        <button id="cancelBtn" type="button">Abort</button>
+        <a class="btn" href="../wasm_demo/">Switch to Wasm Demo →</a>
+      </div>
+    </header>
+
+    <div class="terminal-shell">
+      <div id="terminal"></div>
+    </div>
+
+    <div class="status">
+      <span id="statusText">Loading ES Module…</span>
+      <span>Tip: Full async MoonBit runtime in browser — try Shift+Tab / Esc step-back, window resize, and the live Spinner!</span>
+    </div>
+
+    <script type="module">
+      import { Terminal } from "https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/+esm";
+      import { FitAddon } from "https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/+esm";
+
+      const JS_DEBUG_URL =
+        "../../_build/js/debug/build/cmd/web_demo/web_demo.js";
+      const JS_RELEASE_URL =
+        "../../_build/js/release/build/cmd/web_demo/web_demo.js";
+
+      const term = new Terminal({
+        convertEol: true,
+        cursorBlink: false,
+        fontFamily:
+          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+        fontSize: 14,
+        theme: {
+          background: "#0b0e14",
+          foreground: "#e6edf3",
+        },
+      });
+      const fitAddon = new FitAddon();
+      term.loadAddon(fitAddon);
+      term.open(document.getElementById("terminal"));
+      fitAddon.fit();
+
+      const statusEl = document.getElementById("statusText");
+      const themeSelect = document.getElementById("themeSelect");
+      const restartBtn = document.getElementById("restartBtn");
+      const cancelBtn = document.getElementById("cancelBtn");
+
+      let mod = null;
+      let modLabel = "";
+      let activeHandle = null;
+      let activeToken = null;
+
+      async function loadModule() {
+        if (mod) return mod;
+        try {
+          mod = await import(JS_RELEASE_URL);
+          modLabel = "js (release ESM)";
+          return mod;
+        } catch (_) {
+          mod = await import(JS_DEBUG_URL);
+          modLabel = "js (debug ESM)";
+          return mod;
+        }
+      }
+
+      function stopCurrent() {
+        activeToken = null;
+        if (mod && activeHandle !== null) {
+          try {
+            mod.cancel_web_demo(activeHandle);
+          } catch (_) {}
+          activeHandle = null;
+        }
+      }
+
+      async function startSession() {
+        stopCurrent();
+        term.reset();
+        try {
+          const api = await loadModule();
+          fitAddon.fit();
+          const minimal = themeSelect.value === "minimal";
+          const sessionToken = Symbol("session");
+          activeToken = sessionToken;
+          activeHandle = api.start_web_demo(
+            (chunk) => {
+              if (activeToken === sessionToken && chunk) {
+                term.write(chunk);
+              }
+            },
+            term.cols,
+            term.rows,
+            minimal
+          );
+          statusEl.textContent = `Active: ${modLabel} · Full core/async runtime (zero Node.js deps)`;
+          term.focus();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          statusEl.textContent = `Load failed: ${msg}`;
+          term.writeln(
+            "\x1b[31mFailed to load web_demo.js ES Module.\x1b[0m\r\n" +
+              "Run `moon build --target js cmd/web_demo` first,\r\n" +
+              "then serve the repo root over HTTP (e.g. `python -m http.server 8080`)."
+          );
+        }
+      }
+
+      term.onData((data) => {
+        if (mod && activeHandle !== null) {
+          mod.push_web_input(activeHandle, data);
+        }
+      });
+
+      term.onResize(({ cols, rows }) => {
+        if (mod && activeHandle !== null) {
+          mod.resize_web_demo(activeHandle, cols, rows);
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        fitAddon.fit();
+      });
+
+      window.addEventListener("beforeunload", () => {
+        stopCurrent();
+      });
+
+      themeSelect.addEventListener("change", () => startSession());
+      restartBtn.addEventListener("click", () => startSession());
+      cancelBtn.addEventListener("click", () => {
+        stopCurrent();
+        statusEl.textContent = "Aborted via AbortController · Click Restart to run again.";
+      });
+
+      startSession();
+    </script>
+  </body>
+</html>

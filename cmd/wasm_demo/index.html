@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>unmbt/clack · Pure Wasm / Wasm-GC Browser Demo</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1117;
+        --panel: #161b26;
+        --border: #2a3142;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --accent: #38bdf8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 24px 16px;
+        gap: 16px;
+      }
+      header {
+        width: 100%;
+        max-width: 920px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 600;
+      }
+      .subtitle {
+        color: var(--muted);
+        font-size: 0.85rem;
+        margin-top: 2px;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      select,
+      button,
+      a.btn {
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 12px;
+        font-size: 0.85rem;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button:hover,
+      select:hover,
+      a.btn:hover {
+        border-color: var(--accent);
+      }
+      .terminal-shell {
+        width: 100%;
+        max-width: 920px;
+        height: 520px;
+        background: #0b0e14;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+      }
+      #terminal {
+        flex: 1;
+        min-height: 0;
+      }
+      .status {
+        width: 100%;
+        max-width: 920px;
+        font-size: 0.8rem;
+        color: var(--muted);
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      code {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>unmbt/clack · Pure WebAssembly Browser Demo</h1>
+        <div class="subtitle">
+          Zero WASI imports · Driven directly by <code>core::InlineDriver[T]</code>
+        </div>
+      </div>
+      <div class="controls">
+        <select id="backendSelect" title="Wasm backend">
+          <option value="auto">Backend: Auto (Wasm-GC → Wasm)</option>
+          <option value="wasm-gc">Backend: Wasm-GC (js-string builtins)</option>
+          <option value="wasm">Backend: Wasm 1.0 MVP</option>
+        </select>
+        <select id="themeSelect" title="Prompt theme">
+          <option value="clack">Theme: ClackTheme</option>
+          <option value="minimal">Theme: MinimalTheme</option>
+        </select>
+        <button id="restartBtn" type="button">Restart</button>
+        <a class="btn" href="../web_demo/">Switch to JS Demo →</a>
+      </div>
+    </header>
+
+    <div class="terminal-shell">
+      <div id="terminal"></div>
+    </div>
+
+    <div class="status">
+      <span id="statusText">Loading WebAssembly module…</span>
+      <span>Tip: Try typing Chinese/English, paste, arrow keys, Shift+Tab / Esc to step back, or resize the window.</span>
+    </div>
+
+    <script type="module">
+      import { Terminal } from "https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/+esm";
+      import { FitAddon } from "https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/+esm";
+
+      const WASM_GC_URL =
+        "../../_build/wasm-gc/debug/build/cmd/wasm_demo/wasm_demo.wasm";
+      const WASM_MVP_URL =
+        "../../_build/wasm/debug/build/cmd/wasm_demo/wasm_demo.wasm";
+
+      const encoder = new TextEncoder();
+      const decoder = new TextDecoder();
+
+      const term = new Terminal({
+        cursorBlink: false,
+        fontFamily:
+          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+        fontSize: 14,
+        theme: {
+          background: "#0b0e14",
+          foreground: "#e6edf3",
+        },
+      });
+      const fitAddon = new FitAddon();
+      term.loadAddon(fitAddon);
+      term.open(document.getElementById("terminal"));
+      fitAddon.fit();
+
+      const statusEl = document.getElementById("statusText");
+      const backendSelect = document.getElementById("backendSelect");
+      const themeSelect = document.getElementById("themeSelect");
+      const restartBtn = document.getElementById("restartBtn");
+
+      let driver = null;
+      let escTimer = null;
+
+      async function loadWasmGc() {
+        const resp = await fetch(WASM_GC_URL);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ${WASM_GC_URL}`);
+        const bytes = await resp.arrayBuffer();
+        const { instance } = await WebAssembly.instantiate(
+          bytes,
+          {},
+          { builtins: ["js-string"], importedStringConstants: "_" }
+        );
+        const ex = instance.exports;
+        return {
+          kind: "wasm-gc (js-string builtins)",
+          sizeBytes: bytes.byteLength,
+          start(cols, rows, minimal) {
+            return ex.wasm_demo_start(cols, rows, minimal ? 1 : 0);
+          },
+          feed(data) {
+            return ex.wasm_demo_feed(data);
+          },
+          flushEscape() {
+            return ex.wasm_demo_flush_escape();
+          },
+          hasPendingEscape() {
+            return Boolean(ex.wasm_demo_has_pending_escape());
+          },
+          resize(cols, rows) {
+            return ex.wasm_demo_resize(cols, rows);
+          },
+        };
+      }
+
+      async function loadWasmMvp() {
+        const resp = await fetch(WASM_MVP_URL);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ${WASM_MVP_URL}`);
+        const bytes = await resp.arrayBuffer();
+        const { instance } = await WebAssembly.instantiate(bytes, {});
+        const ex = instance.exports;
+        function readOut(len) {
+          if (len <= 0) return "";
+          const out = new Uint8Array(len);
+          for (let i = 0; i < len; i++) {
+            out[i] = ex.wasm_demo_out_byte(i) & 0xff;
+          }
+          return decoder.decode(out);
+        }
+        return {
+          kind: "wasm (Wasm 1.0 MVP)",
+          sizeBytes: bytes.byteLength,
+          start(cols, rows, minimal) {
+            return readOut(ex.wasm_demo_start(cols, rows, minimal ? 1 : 0));
+          },
+          feed(data) {
+            const encoded = encoder.encode(data);
+            for (let i = 0; i < encoded.length; i++) {
+              ex.wasm_demo_push_byte(encoded[i]);
+            }
+            return readOut(ex.wasm_demo_feed());
+          },
+          flushEscape() {
+            return readOut(ex.wasm_demo_flush_escape());
+          },
+          hasPendingEscape() {
+            return ex.wasm_demo_has_pending_escape() !== 0;
+          },
+          resize(cols, rows) {
+            return readOut(ex.wasm_demo_resize(cols, rows));
+          },
+        };
+      }
+
+      function clearEscTimer() {
+        if (escTimer !== null) {
+          clearTimeout(escTimer);
+          escTimer = null;
+        }
+      }
+
+      function scheduleEscIfNeeded() {
+        clearEscTimer();
+        if (driver && driver.hasPendingEscape()) {
+          escTimer = setTimeout(() => {
+            escTimer = null;
+            if (!driver) return;
+            const out = driver.flushEscape();
+            if (out) term.write(out);
+          }, 20);
+        }
+      }
+
+      async function startSession() {
+        clearEscTimer();
+        term.reset();
+        const pref = backendSelect.value;
+        try {
+          if (pref === "wasm-gc") {
+            driver = await loadWasmGc();
+          } else if (pref === "wasm") {
+            driver = await loadWasmMvp();
+          } else {
+            try {
+              driver = await loadWasmGc();
+            } catch (_) {
+              driver = await loadWasmMvp();
+            }
+          }
+          fitAddon.fit();
+          const minimal = themeSelect.value === "minimal";
+          const initial = driver.start(term.cols, term.rows, minimal);
+          if (initial) term.write(initial);
+          const kb = (driver.sizeBytes / 1024).toFixed(1);
+          statusEl.textContent = `Active: ${driver.kind} · ${kb} KB · zero WASI imports`;
+          term.focus();
+        } catch (err) {
+          driver = null;
+          const msg = err instanceof Error ? err.message : String(err);
+          statusEl.textContent = `Load failed: ${msg}`;
+          term.writeln(
+            "\x1b[31mFailed to load Wasm module.\x1b[0m\r\n" +
+              "Run `moon build --target wasm cmd/wasm_demo` and `moon build --target wasm-gc cmd/wasm_demo` first,\r\n" +
+              "then serve the repo root over HTTP (e.g. `npx serve .` or `python -m http.server 8080`)."
+          );
+        }
+      }
+
+      term.onData((data) => {
+        if (!driver) return;
+        clearEscTimer();
+        const out = driver.feed(data);
+        if (out) term.write(out);
+        scheduleEscIfNeeded();
+      });
+
+      term.onResize(({ cols, rows }) => {
+        if (!driver) return;
+        const out = driver.resize(cols, rows);
+        if (out) term.write(out);
+      });
+
+      window.addEventListener("resize", () => {
+        fitAddon.fit();
+      });
+
+      backendSelect.addEventListener("change", () => startSession());
+      themeSelect.addEventListener("change", () => startSession());
+      restartBtn.addEventListener("click", () => startSession());
+
+      startSession();
+    </script>
+  </body>
+</html>

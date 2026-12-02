@@ -36,14 +36,14 @@
 #define ENABLE_VIRTUAL_TERMINAL_INPUT 0x0200
 #endif
 
-static int g_clack_raw_active = 0;
+static int g_clack_raw_depth = 0;
 static int g_clack_atexit_registered = 0;
 static int g_clack_ctrl_handler_registered = 0;
 static DWORD g_clack_orig_in_mode = 0;
 static DWORD g_clack_orig_out_mode = 0;
 
 static void clack_tty_restore_atexit(void) {
-  if (!g_clack_raw_active) return;
+  if (g_clack_raw_depth <= 0) return;
   HANDLE hIn = GetStdHandle(STD_INPUT_HANDLE);
   HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
   if (hOut != INVALID_HANDLE_VALUE && hOut != NULL) {
@@ -61,7 +61,7 @@ static void clack_tty_restore_atexit(void) {
     }
     SetConsoleMode(hIn, restore_in);
   }
-  g_clack_raw_active = 0;
+  g_clack_raw_depth = 0;
 }
 
 static BOOL WINAPI clack_tty_ctrl_handler(DWORD ctrl_type) {
@@ -88,7 +88,10 @@ int clack_tty_is_tty(void) {
 }
 
 int clack_tty_enter_raw(void) {
-  if (g_clack_raw_active) return 0;
+  if (g_clack_raw_depth > 0) {
+    g_clack_raw_depth++;
+    return 0;
+  }
   HANDLE hIn = GetStdHandle(STD_INPUT_HANDLE);
   HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
   if (hIn == INVALID_HANDLE_VALUE || hOut == INVALID_HANDLE_VALUE) return -1;
@@ -118,7 +121,7 @@ int clack_tty_enter_raw(void) {
     SetConsoleMode(hIn, new_in);
   }
 
-  g_clack_raw_active = 1;
+  g_clack_raw_depth = 1;
   if (!g_clack_atexit_registered) {
     atexit(clack_tty_restore_atexit);
     g_clack_atexit_registered = 1;
@@ -132,6 +135,11 @@ int clack_tty_enter_raw(void) {
 }
 
 int clack_tty_leave_raw(void) {
+  if (g_clack_raw_depth <= 0) return 0;
+  if (g_clack_raw_depth > 1) {
+    g_clack_raw_depth--;
+    return 0;
+  }
   clack_tty_restore_atexit();
   return 0;
 }
@@ -196,7 +204,7 @@ void clack_tty_write_utf8(const uint8_t *buf, int len) {
 #include <termios.h>
 #include <unistd.h>
 
-static volatile sig_atomic_t g_clack_raw_active = 0;
+static volatile sig_atomic_t g_clack_raw_depth = 0;
 static volatile sig_atomic_t g_clack_resized = 0;
 static int g_clack_atexit_registered = 0;
 static int g_clack_signals_installed = 0;
@@ -208,12 +216,12 @@ static struct sigaction g_clack_orig_sigquit;
 static struct sigaction g_clack_orig_sigwinch;
 
 static void clack_tty_restore_atexit(void) {
-  if (!g_clack_raw_active) return;
+  if (g_clack_raw_depth <= 0) return;
   const char reset_seq[] = "\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?2026l";
   ssize_t ignored = write(STDOUT_FILENO, reset_seq, sizeof(reset_seq) - 1);
   (void)ignored;
   tcsetattr(STDIN_FILENO, TCSAFLUSH, &g_clack_orig_termios);
-  g_clack_raw_active = 0;
+  g_clack_raw_depth = 0;
 }
 
 static void clack_tty_sigwinch_handler(int sig) {
@@ -266,7 +274,10 @@ int clack_tty_is_tty(void) {
 }
 
 int clack_tty_enter_raw(void) {
-  if (g_clack_raw_active) return 0;
+  if (g_clack_raw_depth > 0) {
+    g_clack_raw_depth++;
+    return 0;
+  }
   if (tcgetattr(STDIN_FILENO, &g_clack_orig_termios) != 0) return -1;
   struct termios raw = g_clack_orig_termios;
   raw.c_iflag &= ~(unsigned long)(BRKINT | ICRNL | INPCK | ISTRIP | IXON);
@@ -277,7 +288,7 @@ int clack_tty_enter_raw(void) {
   raw.c_cc[VTIME] = 0;
   if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw) != 0) return -1;
   g_clack_resized = 0;
-  g_clack_raw_active = 1;
+  g_clack_raw_depth = 1;
   if (!g_clack_atexit_registered) {
     atexit(clack_tty_restore_atexit);
     g_clack_atexit_registered = 1;
@@ -287,6 +298,11 @@ int clack_tty_enter_raw(void) {
 }
 
 int clack_tty_leave_raw(void) {
+  if (g_clack_raw_depth <= 0) return 0;
+  if (g_clack_raw_depth > 1) {
+    g_clack_raw_depth--;
+    return 0;
+  }
   clack_tty_restore_atexit();
   clack_tty_restore_signals();
   return 0;

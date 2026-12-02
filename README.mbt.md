@@ -8,7 +8,7 @@ Zero-dependency streaming CLI prompts, multi-step wizard flows with `StepBack`, 
 - **Dual Themes**: Switch seamlessly between `ClackTheme` (guide-rail timeline) and `MinimalTheme` (compact single-line prompts).
 - **Step-Back Wizard (`@clack.run_wizard`)**: Press `Shift+Tab` or `Esc` to return to the previous actually executed step (automatically jumping over skipped `when` steps) with prior input preserved.
 - **Zero External Dependencies**: Built solely on `moonbitlang/core` + `moonbitlang/core/async`.
-- **Cross-Platform & Browser `xterm.js` Ready**: Native Win32 (`WriteConsoleW` + QuickEdit preservation) / POSIX `termios`, Node/Deno/Bun JS, WASI Wasm, `CallbackTerminal` for browser `xterm.js`, and deterministic `VirtualTerminal` for CI tests.
+- **Cross-Platform & Browser `xterm.js` Ready**: Native Win32 (`WriteConsoleW` + QuickEdit preservation) / POSIX `termios`, Node.js 18+ ESM / Deno / Bun JS (async `node:fs/promises` for `path()`), WASI Wasm (`COLUMNS`/`LINES` size fallback), `CallbackTerminal` for browser `xterm.js` (`cmd/web_demo`), zero-WASI pure-core browser Wasm / Wasm-GC demo (`cmd/wasm_demo`), and deterministic `VirtualTerminal` for CI tests.
 
 ## Quick Example (Tested)
 
@@ -37,5 +37,14 @@ async test "README quick wizard example" {
 ## Run Interactive Demo
 
 ```bash
+# Native CLI demo
 moon run --target native cmd/demo
+
+# Browser Full Async JS demo (Route A: CallbackTerminal + Spinner + run_wizard)
+moon build --target js cmd/web_demo
+
+# Browser Pure Wasm / Wasm-GC demo (Route B: zero WASI imports)
+moon build --target wasm cmd/wasm_demo
+moon build --target wasm-gc cmd/wasm_demo
+# Then serve the repository root over HTTP and open /cmd/web_demo/ or /cmd/wasm_demo/
 ```

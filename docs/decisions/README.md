@@ -8,3 +8,4 @@ ADR 文件记录影响多个包或开发阶段的关键架构决策。修改已�
 | [ADR-002](002-core-async-and-multi-target-web-demo.md) | 对齐 `moonset` 采用 `moonbitlang/core/async` 与多目标 / 浏览器 `xterm.js` Demo 架构 | Accepted |
 | [ADR-003](003-prompt-model-abstraction.md) | 规避无关联类型限制的 `PromptAdapter[T]` 组件抽象 | Accepted |
 | [ADR-004](004-terminal-lifecycle-and-resize.md) | 终端安全生命周期、异步可取消读、Esc 消歧与 Resize / 视口保护 | Accepted |
+| [ADR-005](005-core-async-tty-evaluation.md) | 标准库 `moonbitlang/core/async/tty` 接入评估（暂缓迁移，保留并加固 ADR-004 原生 Stub） | Accepted (Deferred) |

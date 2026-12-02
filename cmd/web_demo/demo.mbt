@@ -5,8 +5,8 @@ priv struct WebWizardState {
 }
 
 ///|
-/// Run the full interactive Clack demo on any `CallbackTerminal` (used by both
-/// `--target js` `xterm.js` browser embeds and `--target wasm` host integrations).
+/// Run the full interactive Clack demo on any `CallbackTerminal` (Route A:
+/// `--target js` `xterm.js` browser embed with full `core/async` runtime).
 pub async fn run_demo_on_callback(
   term : @clack.CallbackTerminal,
   minimal~ : Bool = false,
@@ -73,6 +73,11 @@ pub async fn run_demo_on_callback(
           "Preparing \{cfg.name}",
           _ => @async.sleep(300),
           done_message="Ready (\{cfg.target})",
+          session~,
+        )
+        @clack.note(
+          "Summary",
+          "Package : \{cfg.name}\nTarget  : \{cfg.target}",
           session~,
         )
         @clack.outro("Demo complete!", session~)
