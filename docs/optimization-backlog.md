@@ -1,8 +1,8 @@
 # unmbt/clack 架构审查与优化清单（P0–P3）
 
-> **审查日期**：2026-12-01（P0/P1/P3 更新：2026-12-02）  
+> **审查日期**：2026-12-01（P0/P1/P3 更新：2026-12-02；P2 更新：2026-12-05）  
 > **基线版本**：`unmbt/clack@0.2.0`  
-> **实证基线**：`moon check --deny-warn`、`moon test`（`native` 53/53、`js` 53/53、`wasm` 54/54、`wasm-gc` 下 `ansi`+`core`+`cmd/wasm_demo` 27/27）、`moon build`（`cmd/demo`、`cmd/web_demo`、`cmd/wasm_demo` `wasm` / `wasm-gc` release 零 WASI imports）全部通过。
+> **实证基线**：`moon check --deny-warn`、`moon test --deny-warn`（`native` 58/58、`js` 58/58、`wasm` 59/59、`wasm-gc` 下 `ansi`+`core`+`cmd/wasm_demo` 27/27）、`moon build`（`cmd/demo`、`cmd/web_demo`、`cmd/wasm_demo` `wasm` / `wasm-gc` release 零 WASI imports）全部通过。
 
 ---
 
@@ -88,22 +88,24 @@
 
 ### P2：架构一致性与可维护性
 
-- [ ] **P2-1：收敛 `minimal` 包的 API 漂移**
-  - **涉及位置**：`minimal/prompts.mbt`、`prompts/prompts.mbt`
-  - **问题说明**：`minimal/prompts.mbt` 通过手写薄包装转发至 `@prompts`，目前已落后于 `prompts`（缺少 `path` / `path_with` / `log_*` / `stream_*` / `Spinner` / `with_spinner` / `Progress` / `TaskLog`，且 `select`/`multiselect`/`group_multiselect`/`autocomplete` 缺少 `show_instructions`、`selectable_groups`、`complete_on_tab`、`empty_error` 等参数；`minimal_session` 缺少 `error_message`）。
-  - **改进建议**：明确选型——要么补齐缺失 API 并用测试锁定签名同步，要么简化 `minimal` 为 `minimal_session()` + 少量高频便捷入口并在文档中推荐直接传 `session=minimal_session()` 给 `@prompts`。
+- [x] **P2-1：收敛 `minimal` 包的 API 漂移**
+  - **涉及位置**：`minimal/prompts.mbt`、`minimal/feedback.mbt`、`minimal/minimal_test.mbt`、`minimal/pkg.generated.mbti`
+  - **已完成落盘**：
+    - 遵循 SDD 契约选择「全量同构补齐」路线：`minimal_session` 补齐 `error_message`；`select` / `multiselect` / `group_multiselect` / `autocomplete` 补齐 `show_instructions`、`selectable_groups`、`group_spacing`、`initial_user_input`、`complete_on_tab`、`empty_error` 等缺失参数；
+    - 补齐 `run_prompt`（含 `cancel_previous_background`）、`path` / `path_with`、`log_*`、`stream_*`、`stream_log`、`spinner`、`with_spinner`、`progress`、`task_log`、`tasks`，并通过 `pub using @prompts` 重导出配套类型（`Session` / `PathEntry` / `Spinner` / `SpinnerIndicator` / `Progress` / `ProgressStyle` / `Task` / `TaskLog` / `TaskLogGroup` / `StreamLog`）；
+    - 在 `minimal/minimal_test.mbt` 补充全量签名同步与行为回归测试，并用 `moon info` 锁定 `.mbti`。
 
-- [ ] **P2-2：消除 `prompts/prompts.mbt` 重复样板与 `render_lock` 释放隐患**
-  - **涉及位置**：`prompts/prompts.mbt`
-  - **问题说明**：
-    - `run_prompt_core` 内存在 3 处手写 `render_lock.acquire() ... term.write_str(...) ... render_lock.release()`，若 `write_str` 抛错会跳过 `release()`；
-    - `text` / `autocomplete` / `autocomplete_multiselect` / `multiline` / `date` 各自重复了非交互模式下的 `validate` + `validate_async` 逻辑。
-  - **改进建议**：抽取带 `defer render_lock.release()` 的局部渲染 helper，以及通用的 `validate_non_interactive_value` helper。
+- [x] **P2-2：消除 `prompts/prompts.mbt` 重复样板与 `render_lock` 释放隐患**
+  - **涉及位置**：`prompts/prompts.mbt`、`prompts/path.mbt`、`prompts/prompts_test.mbt`
+  - **已完成落盘**：
+    - 核验 `run_prompt_core` 已通过局部 `render_frame(commit)` + `defer render_lock.release()` 统一加锁与异常安全释放；
+    - 抽取通用 `validate_non_interactive_value` helper，消除 `text` / `autocomplete` / `autocomplete_multiselect` / `multiline` / `date` / `path_with` 共 6 处重复的非交互同步与异步校验样板（保持原有错误文案 100% 不变），并补充全量非交互校验回归测试。
 
-- [ ] **P2-3：`run_prompt` 的 `on_background` 支持取消上一个未完成任务**
-  - **涉及位置**：`prompts/prompts.mbt`（`run_prompt_core`）
-  - **问题说明**：每次按键都会 `group.spawn_bg(...)` 启动新后台任务而不取消旧任务；当接入远程异步补全/搜索时，连续按键容易出现慢请求覆盖新结果的竞态。
-  - **改进建议**：在 `run_prompt_core` 中保留上一个后台 `Task` 句柄（或在参数中提供 latest-wins 取消策略），新任务启动前自动 `cancel()` 旧任务。
+- [x] **P2-3：`run_prompt` 的 `on_background` 支持取消上一个未完成任务**
+  - **涉及位置**：`prompts/prompts.mbt`、`minimal/prompts.mbt`、`prompts/prompts_test.mbt`
+  - **已完成落盘**：
+    - 在 `run_prompt` / `run_prompt_core`（及 `minimal::run_prompt`）新增向后兼容参数 `cancel_previous_background~ : Bool = false`；开启后保留上一个后台 `@async.Task[Unit]` 句柄，在新按键触发前自动 `cancel()` 旧任务（并在提交/结束前取消残余任务，且仅在 `events` 非空时调度，避免半截转义序列误取消）；
+    - 默认 `false` 保持 `moon-taze` 等跨导航键并发后台任务兼容；补充 latest-wins 取消与默认并发双路径自动化回归测试。
 
 ---
 

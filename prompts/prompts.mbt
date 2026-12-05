@@ -46,6 +46,38 @@ async fn[T] run_async_validator(
 }
 
 ///|
+async fn[T] validate_non_interactive_value(
+  message : String,
+  value : T,
+  validate? : (T) -> String?,
+  validate_async? : async (T) -> String?,
+  label~ : String = "Default value",
+) -> Unit raise @term.TermError {
+  match validate {
+    Some(vfn) =>
+      match vfn(value) {
+        Some(err) =>
+          raise NotInteractive(
+            "\{label} failed validation for '\{message}': \{err}",
+          )
+        None => ()
+      }
+    None => ()
+  }
+  match validate_async {
+    Some(vfn) =>
+      match run_async_validator(vfn, value) {
+        Some(err) =>
+          raise NotInteractive(
+            "\{label} failed validation for '\{message}': \{err}",
+          )
+        None => ()
+      }
+    None => ()
+  }
+}
+
+///|
 async fn[T] run_prompt_core(
   adapter : @core.PromptAdapter[T],
   allow_back~ : Bool = false,
@@ -53,6 +85,7 @@ async fn[T] run_prompt_core(
   validate_async? : async (T) -> String?,
   after_key? : async () -> Unit noraise,
   on_background? : async (async () -> Unit noraise) -> Unit noraise,
+  cancel_previous_background~ : Bool = false,
   session? : Session,
 ) -> @core.PromptOutcome[T] raise @term.TermError {
   let s = resolve_session(session)
@@ -130,6 +163,7 @@ async fn[T] run_prompt_core(
   }
 
   @async.with_task_group(group => {
+    let prev_bg_task : Ref[@async.Task[Unit]?] = Ref(None)
     group.spawn_bg(no_wait=true, allow_failure=true, async fn() {
       for ;; {
         match term.wait_resize() {
@@ -216,6 +250,13 @@ async fn[T] run_prompt_core(
 
       match outcome {
         Some(res) => {
+          match prev_bg_task.val {
+            Some(t) => {
+              t.cancel()
+              prev_bg_task.val = None
+            }
+            None => ()
+          }
           render_frame(true)
           final_outcome.val = Some(res)
           break
@@ -223,14 +264,28 @@ async fn[T] run_prompt_core(
         None => render_frame(false)
       }
 
-      match on_background {
-        Some(bg_hook) => {
-          group.spawn_bg(no_wait=true, allow_failure=true, async fn() {
-            bg_hook(redraw)
-          })
-          @async.pause()
+      if !events.is_empty() {
+        match on_background {
+          Some(bg_hook) => {
+            if cancel_previous_background {
+              match prev_bg_task.val {
+                Some(t) => t.cancel()
+                None => ()
+              }
+              prev_bg_task.val = Some(
+                group.spawn(no_wait=true, allow_failure=true, async fn() {
+                  bg_hook(redraw)
+                }),
+              )
+            } else {
+              group.spawn_bg(no_wait=true, allow_failure=true, async fn() {
+                bg_hook(redraw)
+              })
+            }
+            @async.pause()
+          }
+          None => ()
         }
-        None => ()
       }
     }
   }) catch {
@@ -248,15 +303,24 @@ async fn[T] run_prompt_core(
 /// - Guarantees terminal restoration via `defer` + `nocancel` on submit, error, Ctrl+C, or task cancellation
 /// - Performs 20ms bare-ESC disambiguation via `KeyDecoder::has_pending_escape` / `flush_escape`
 /// - Detects terminal `size()` changes and reflows cleanly via `InlineDiffRenderer::on_resize`
-/// - Optionally runs non-blocking `on_background` tasks with a serialized `redraw` callback
+/// - Optionally runs non-blocking `on_background` tasks with a serialized `redraw` callback;
+///   set `cancel_previous_background=true` for latest-wins cancellation on rapid keypresses
 pub async fn[T] run_prompt(
   adapter : @core.PromptAdapter[T],
   allow_back~ : Bool = false,
   after_key? : async () -> Unit noraise,
   on_background? : async (async () -> Unit noraise) -> Unit noraise,
+  cancel_previous_background~ : Bool = false,
   session? : Session,
 ) -> @core.PromptOutcome[T] raise @term.TermError {
-  run_prompt_core(adapter, allow_back~, after_key?, on_background?, session?)
+  run_prompt_core(
+    adapter,
+    allow_back~,
+    after_key?,
+    on_background?,
+    cancel_previous_background~,
+    session?,
+  )
 }
 
 ///|
@@ -285,28 +349,12 @@ pub async fn text(
         }
         match candidate {
           Some(val) => {
-            match validate {
-              Some(vfn) =>
-                match vfn(val) {
-                  Some(err) =>
-                    raise NotInteractive(
-                      "Default value failed validation for '\{message}': \{err}",
-                    )
-                  None => ()
-                }
-              None => ()
-            }
-            match validate_async {
-              Some(vfn) =>
-                match run_async_validator(vfn, val) {
-                  Some(err) =>
-                    raise NotInteractive(
-                      "Default value failed validation for '\{message}': \{err}",
-                    )
-                  None => ()
-                }
-              None => ()
-            }
+            validate_non_interactive_value(
+              message,
+              val,
+              validate?,
+              validate_async?,
+            )
             return Submitted(val)
           }
           None =>
@@ -720,28 +768,12 @@ pub async fn[T : Eq + Show] autocomplete(
         match model.focused_index() {
           Some(idx) => {
             let val = base_options[idx].value
-            match validate {
-              Some(vfn) =>
-                match vfn(val) {
-                  Some(err) =>
-                    raise NotInteractive(
-                      "Default value failed validation for '\{message}': \{err}",
-                    )
-                  None => ()
-                }
-              None => ()
-            }
-            match validate_async {
-              Some(vfn) =>
-                match run_async_validator(vfn, val) {
-                  Some(err) =>
-                    raise NotInteractive(
-                      "Default value failed validation for '\{message}': \{err}",
-                    )
-                  None => ()
-                }
-              None => ()
-            }
+            validate_non_interactive_value(
+              message,
+              val,
+              validate?,
+              validate_async?,
+            )
             return Submitted(val)
           }
           None =>
@@ -831,28 +863,12 @@ pub async fn[T : Eq + Show] autocomplete_multiselect(
             "No initial selection for required autocomplete_multiselect prompt: \{message}",
           )
         }
-        match validate {
-          Some(vfn) =>
-            match vfn(chosen) {
-              Some(err) =>
-                raise NotInteractive(
-                  "Default value failed validation for '\{message}': \{err}",
-                )
-              None => ()
-            }
-          None => ()
-        }
-        match validate_async {
-          Some(vfn) =>
-            match run_async_validator(vfn, chosen) {
-              Some(err) =>
-                raise NotInteractive(
-                  "Default value failed validation for '\{message}': \{err}",
-                )
-              None => ()
-            }
-          None => ()
-        }
+        validate_non_interactive_value(
+          message,
+          chosen,
+          validate?,
+          validate_async?,
+        )
         return Submitted(chosen)
       }
     }
@@ -907,28 +923,12 @@ pub async fn multiline(
         }
         match candidate {
           Some(val) => {
-            match validate {
-              Some(vfn) =>
-                match vfn(val) {
-                  Some(err) =>
-                    raise NotInteractive(
-                      "Default value failed validation for '\{message}': \{err}",
-                    )
-                  None => ()
-                }
-              None => ()
-            }
-            match validate_async {
-              Some(vfn) =>
-                match run_async_validator(vfn, val) {
-                  Some(err) =>
-                    raise NotInteractive(
-                      "Default value failed validation for '\{message}': \{err}",
-                    )
-                  None => ()
-                }
-              None => ()
-            }
+            validate_non_interactive_value(
+              message,
+              val,
+              validate?,
+              validate_async?,
+            )
             return Submitted(val)
           }
           None =>
@@ -1000,28 +1000,12 @@ pub async fn date(
                 )
               _ => ()
             }
-            match validate {
-              Some(vfn) =>
-                match vfn(d) {
-                  Some(err) =>
-                    raise NotInteractive(
-                      "Default value failed validation for '\{message}': \{err}",
-                    )
-                  None => ()
-                }
-              None => ()
-            }
-            match validate_async {
-              Some(vfn) =>
-                match run_async_validator(vfn, d) {
-                  Some(err) =>
-                    raise NotInteractive(
-                      "Default value failed validation for '\{message}': \{err}",
-                    )
-                  None => ()
-                }
-              None => ()
-            }
+            validate_non_interactive_value(
+              message,
+              d,
+              validate?,
+              validate_async?,
+            )
             return Submitted(d)
           }
           None =>

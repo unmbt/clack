@@ -763,3 +763,297 @@ async test "prompts P1-2: async platform path() resolves workspace entries witho
   )
   debug_inspect(res, content="Submitted(\"moon.mod\")")
 }
+
+///|
+async test "prompts P2-2: unified non-interactive sync & async validation across prompts" {
+  let vt = @term.VirtualTerminal([], tty=false)
+  let s = @prompts.Session(term=vt, non_interactive=UseDefaults)
+
+  let text_sync_err = try {
+    ignore(
+      @prompts.text(
+        "Name",
+        default_value="bad",
+        validate=fn(_) { Some("too short") },
+        session=s,
+      ),
+    )
+    ""
+  } catch {
+    @term.TermError::NotInteractive(msg) => msg
+    _ => ""
+  }
+  inspect(
+    text_sync_err,
+    content="Default value failed validation for 'Name': too short",
+  )
+
+  let text_async_err = try {
+    ignore(
+      @prompts.text(
+        "Slug",
+        default_value="taken",
+        validate_async=async fn(_) {
+          @async.pause()
+          Some("already exists")
+        },
+        session=s,
+      ),
+    )
+    ""
+  } catch {
+    @term.TermError::NotInteractive(msg) => msg
+    _ => ""
+  }
+  inspect(
+    text_async_err,
+    content="Default value failed validation for 'Slug': already exists",
+  )
+
+  let ac_err = try {
+    ignore(
+      @prompts.autocomplete(
+        "Pkg",
+        [@core.SelectOption("a", "A")],
+        validate_async=fn(_) { Some("blocked") },
+        session=s,
+      ),
+    )
+    ""
+  } catch {
+    @term.TermError::NotInteractive(msg) => msg
+    _ => ""
+  }
+  inspect(ac_err, content="Default value failed validation for 'Pkg': blocked")
+
+  let am_err = try {
+    ignore(
+      @prompts.autocomplete_multiselect(
+        "Tags",
+        [@core.SelectOption("x", "X")],
+        initial_values=["x"],
+        validate=fn(_) { Some("disallowed") },
+        session=s,
+      ),
+    )
+    ""
+  } catch {
+    @term.TermError::NotInteractive(msg) => msg
+    _ => ""
+  }
+  inspect(
+    am_err,
+    content="Default value failed validation for 'Tags': disallowed",
+  )
+
+  let ml_err = try {
+    ignore(
+      @prompts.multiline(
+        "Notes",
+        default_value="nope",
+        validate=fn(_) { Some("invalid notes") },
+        session=s,
+      ),
+    )
+    ""
+  } catch {
+    @term.TermError::NotInteractive(msg) => msg
+    _ => ""
+  }
+  inspect(
+    ml_err,
+    content="Default value failed validation for 'Notes': invalid notes",
+  )
+
+  let dt_err = try {
+    ignore(
+      @prompts.date(
+        "Launch",
+        default_value=@core.SimpleDate(2026, 12, 5),
+        validate_async=fn(_) { Some("weekend") },
+        session=s,
+      ),
+    )
+    ""
+  } catch {
+    @term.TermError::NotInteractive(msg) => msg
+    _ => ""
+  }
+  inspect(
+    dt_err,
+    content="Default value failed validation for 'Launch': weekend",
+  )
+
+  let path_err = try {
+    ignore(
+      @prompts.path_with(
+        "Config",
+        root="/app",
+        exists=fn(_) { true },
+        is_dir=fn(_) { false },
+        list_dir=fn(_) { [@prompts.PathEntry("/app/a.json", false)] },
+        validate_async=fn(_) { Some("read-only") },
+        session=s,
+      ),
+    )
+    ""
+  } catch {
+    @term.TermError::NotInteractive(msg) => msg
+    _ => ""
+  }
+  inspect(
+    path_err,
+    content="Default path failed validation for 'Config': read-only",
+  )
+}
+
+///|
+async test "prompts P2-3: cancel_previous_background cancels stale in-flight tasks (latest-wins)" {
+  let frames : Array[String] = []
+  let ct = @term.CallbackTerminal(
+    on_write=chunk => frames.push(chunk.to_owned()),
+    cols=60,
+    rows=12,
+    tty=true,
+  )
+  let s = @prompts.Session(term=ct, color_level=None)
+  let query = Ref("")
+  let result = Ref("init")
+  let phase : Ref[@core.PromptPhase] = Ref(Active)
+  let completed_queries : Array[String] = []
+  let cancelled_queries : Array[String] = []
+
+  let adapter = @core.PromptAdapter(
+    on_key=fn(ev, _) {
+      match ev.code {
+        Char(ch) => {
+          query.val = ch.to_string()
+          None
+        }
+        Enter => {
+          phase.val = Submitted
+          Some(Submitted(result.val))
+        }
+        _ => None
+      }
+    },
+    view=fn() {
+      {
+        phase: phase.val,
+        message: "",
+        body: CustomLines(
+          header=["Search"],
+          lines=["q=" + query.val + " res=" + result.val],
+          cursor_line=Some(0),
+          footer=[],
+          clear_on_submit=true,
+        ),
+        submitted_summary: None,
+        with_guide: false,
+        max_rows: None,
+      }
+    },
+  )
+
+  let outcome : Ref[@core.PromptOutcome[String]?] = Ref(None)
+  @async.with_task_group(group => {
+    group.spawn_bg(async fn() {
+      outcome.val = Some(
+        @prompts.run_prompt(
+          adapter,
+          cancel_previous_background=true,
+          on_background=async fn(redraw) noraise {
+            let my_q = query.val
+            let mut finished = false
+            defer (if !finished { cancelled_queries.push(my_q) })
+            // Slow stale request for 'a' (80ms) vs fast latest request for 'b' (15ms)
+            let delay = if my_q == "a" { 80 } else { 15 }
+            @async.sleep(delay)
+            finished = true
+            completed_queries.push(my_q)
+            result.val = "from-" + my_q
+            redraw()
+          },
+          session=s,
+        ),
+      )
+    })
+    @async.sleep(10)
+    ct.push_text("a")
+    @async.sleep(15)
+    ct.push_text("b")
+    // Wait long enough for 'a' to have completed if it were NOT cancelled
+    @async.sleep(100)
+    ct.push_text("\r")
+  })
+  debug_inspect(outcome.val, content="Some(Submitted(\"from-b\"))")
+  debug_inspect(completed_queries, content="[\"b\"]")
+  debug_inspect(cancelled_queries, content="[\"a\"]")
+  inspect(ct.in_raw_mode(), content="false")
+}
+
+///|
+async test "prompts P2-3: default cancel_previous_background=false keeps earlier background task running" {
+  let ct = @term.CallbackTerminal(on_write=_ => (), cols=60, rows=12, tty=true)
+  let s = @prompts.Session(term=ct, color_level=None)
+  let started = Ref(false)
+  let finished_first = Ref(false)
+  let phase : Ref[@core.PromptPhase] = Ref(Active)
+
+  let adapter = @core.PromptAdapter(
+    on_key=fn(ev, _) {
+      match ev.code {
+        Enter => {
+          phase.val = Submitted
+          Some(Submitted(finished_first.val))
+        }
+        _ => None
+      }
+    },
+    view=fn() {
+      {
+        phase: phase.val,
+        message: "",
+        body: CustomLines(
+          header=[],
+          lines=["ok"],
+          cursor_line=Some(0),
+          footer=[],
+          clear_on_submit=true,
+        ),
+        submitted_summary: None,
+        with_guide: false,
+        max_rows: None,
+      }
+    },
+  )
+
+  let outcome : Ref[@core.PromptOutcome[Bool]?] = Ref(None)
+  @async.with_task_group(group => {
+    group.spawn_bg(async fn() {
+      outcome.val = Some(
+        @prompts.run_prompt(
+          adapter,
+          on_background=async fn(redraw) noraise {
+            if !started.val {
+              started.val = true
+              @async.sleep(40)
+              finished_first.val = true
+              redraw()
+            }
+          },
+          session=s,
+        ),
+      )
+    })
+    @async.sleep(10)
+    ct.push_text("a")
+    @async.sleep(10)
+    // Navigation keypress while first background task is still running
+    ct.push_text("b")
+    @async.sleep(60)
+    ct.push_text("\r")
+  })
+  debug_inspect(outcome.val, content="Some(Submitted(true))")
+  inspect(finished_first.val, content="true")
+}

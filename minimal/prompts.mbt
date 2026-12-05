@@ -1,4 +1,18 @@
 ///|
+pub using @prompts {
+  type PathEntry,
+  type Progress,
+  type ProgressStyle,
+  type Session,
+  type Spinner,
+  type SpinnerIndicator,
+  type StreamLog,
+  type Task,
+  type TaskLog,
+  type TaskLogGroup,
+}
+
+///|
 pub fn minimal_session(
   term? : &@term.Terminal,
   color_level? : @ansi.ColorLevel,
@@ -6,6 +20,7 @@ pub fn minimal_session(
   unicode~ : Bool = true,
   accessible? : Bool,
   cancel_message~ : String = "Canceled",
+  error_message~ : String = "Something went wrong",
 ) -> @prompts.Session {
   @prompts.Session(
     term?,
@@ -16,6 +31,7 @@ pub fn minimal_session(
     unicode~,
     accessible?,
     cancel_message~,
+    error_message~,
   )
 }
 
@@ -25,6 +41,25 @@ fn resolve_minimal_session(session : @prompts.Session?) -> @prompts.Session {
     Some(s) => s
     None => minimal_session()
   }
+}
+
+///|
+pub async fn[T] run_prompt(
+  adapter : @core.PromptAdapter[T],
+  allow_back~ : Bool = false,
+  after_key? : async () -> Unit noraise,
+  on_background? : async (async () -> Unit noraise) -> Unit noraise,
+  cancel_previous_background~ : Bool = false,
+  session? : @prompts.Session,
+) -> @core.PromptOutcome[T] raise @term.TermError {
+  @prompts.run_prompt(
+    adapter,
+    allow_back~,
+    after_key?,
+    on_background?,
+    cancel_previous_background~,
+    session=resolve_minimal_session(session),
+  )
 }
 
 ///|
@@ -160,6 +195,7 @@ pub async fn[T : Eq] select(
   initial_index~ : Int32 = 0,
   initial_value? : T,
   max_items? : Int32,
+  show_instructions~ : Bool = true,
   allow_back~ : Bool = false,
   session? : @prompts.Session,
 ) -> @core.PromptOutcome[T] raise @term.TermError {
@@ -169,6 +205,7 @@ pub async fn[T : Eq] select(
     initial_index~,
     initial_value?,
     max_items?,
+    show_instructions~,
     allow_back~,
     session=resolve_minimal_session(session),
   )
@@ -204,6 +241,7 @@ pub async fn[T : Eq] multiselect(
   cursor_at? : T,
   required~ : Bool = true,
   max_items? : Int32,
+  show_instructions~ : Bool = true,
   allow_back~ : Bool = false,
   session? : @prompts.Session,
 ) -> @core.PromptOutcome[Array[T]] raise @term.TermError {
@@ -215,6 +253,7 @@ pub async fn[T : Eq] multiselect(
     cursor_at?,
     required~,
     max_items?,
+    show_instructions~,
     allow_back~,
     session=resolve_minimal_session(session),
   )
@@ -228,6 +267,9 @@ pub async fn[T : Eq] group_multiselect(
   cursor_at? : T,
   required~ : Bool = true,
   max_items? : Int32,
+  selectable_groups~ : Bool = true,
+  group_spacing~ : Int32 = 0,
+  show_instructions~ : Bool = true,
   allow_back~ : Bool = false,
   session? : @prompts.Session,
 ) -> @core.PromptOutcome[Array[T]] raise @term.TermError {
@@ -238,6 +280,9 @@ pub async fn[T : Eq] group_multiselect(
     cursor_at?,
     required~,
     max_items?,
+    selectable_groups~,
+    group_spacing~,
+    show_instructions~,
     allow_back~,
     session=resolve_minimal_session(session),
   )
@@ -248,11 +293,14 @@ pub async fn[T : Eq + Show] autocomplete(
   message : String,
   options : Array[@core.SelectOption[T]],
   placeholder? : String,
+  initial_user_input~ : String = "",
   initial_value? : T,
   max_items? : Int32,
+  complete_on_tab~ : Bool = false,
   filter? : (String, @core.SelectOption[T]) -> Bool,
   options_fn? : (String) -> Array[@core.SelectOption[T]],
   value_to_string? : (T) -> String,
+  empty_error~ : String = "No matching option selected",
   validate? : (T) -> String?,
   validate_async? : async (T) -> String?,
   allow_back~ : Bool = false,
@@ -262,11 +310,14 @@ pub async fn[T : Eq + Show] autocomplete(
     message,
     options,
     placeholder?,
+    initial_user_input~,
     initial_value?,
     max_items?,
+    complete_on_tab~,
     filter?,
     options_fn?,
     value_to_string?,
+    empty_error~,
     validate?,
     validate_async?,
     allow_back~,
@@ -364,9 +415,53 @@ pub async fn date(
 }
 
 ///|
-pub async fn tasks(
-  items : Array[@prompts.Task],
+pub async fn path_with(
+  message : String,
+  exists~ : async (String) -> Bool,
+  is_dir~ : async (String) -> Bool,
+  list_dir~ : async (String) -> Array[@prompts.PathEntry],
+  root? : String,
+  directory~ : Bool = false,
+  initial_value? : String,
+  validate? : (String) -> String?,
+  validate_async? : async (String) -> String?,
+  allow_back~ : Bool = false,
   session? : @prompts.Session,
-) -> Unit {
-  @prompts.tasks(items, session=resolve_minimal_session(session))
+) -> @core.PromptOutcome[String] raise @term.TermError {
+  @prompts.path_with(
+    message,
+    exists~,
+    is_dir~,
+    list_dir~,
+    root?,
+    directory~,
+    initial_value?,
+    validate?,
+    validate_async?,
+    allow_back~,
+    session=resolve_minimal_session(session),
+  )
+}
+
+///|
+pub async fn path(
+  message : String,
+  root? : String,
+  directory~ : Bool = false,
+  initial_value? : String,
+  validate? : (String) -> String?,
+  validate_async? : async (String) -> String?,
+  allow_back~ : Bool = false,
+  session? : @prompts.Session,
+) -> @core.PromptOutcome[String] raise @term.TermError {
+  @prompts.path(
+    message,
+    root?,
+    directory~,
+    initial_value?,
+    validate?,
+    validate_async?,
+    allow_back~,
+    session=resolve_minimal_session(session),
+  )
 }

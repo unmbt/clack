@@ -172,24 +172,13 @@ pub async fn path_with(
               start_input
             }
         }
-        match combined_validate(candidate) {
-          Some(err) =>
-            raise NotInteractive(
-              "Default path failed validation for '\{message}': \{err}",
-            )
-          None => ()
-        }
-        match validate_async {
-          Some(vfn) =>
-            match run_async_validator(vfn, candidate) {
-              Some(err) =>
-                raise NotInteractive(
-                  "Default path failed validation for '\{message}': \{err}",
-                )
-              None => ()
-            }
-          None => ()
-        }
+        validate_non_interactive_value(
+          message,
+          candidate,
+          validate=combined_validate,
+          validate_async?,
+          label="Default path",
+        )
         return Submitted(candidate)
       }
     }
