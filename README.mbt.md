@@ -206,7 +206,7 @@ moon info && moon fmt
 
 ### 许可
 
-基于 [MIT](moon.mod) 协议开源。
+基于 [MIT](LICENSE) 协议开源。
 
 <div align="right"><a href="#-unmbtclack">↑ 回到顶部</a></div>
 
@@ -386,7 +386,7 @@ Issues and pull requests are warmly welcome. Please review the SDD contract rule
 
 ### License
 
-Released under the [MIT License](moon.mod).
+Released under the [MIT License](LICENSE).
 
 <div align="center">
 

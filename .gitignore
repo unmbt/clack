@@ -7,3 +7,4 @@ target
 clack/
 node_modules/
 doc-web/dist/
+doc-web/src/generated/clack_web_demo.mjs
