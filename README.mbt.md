@@ -206,7 +206,7 @@ moon info && moon fmt
 
 ### 许可
 
-基于 [MIT](LICENSE) 协议开源。
+本项目原创代码基于 [MIT](LICENSE) 协议开源。移植或改编自上游 [`bombshell-dev/clack`](https://github.com/bombshell-dev/clack)（npm 包 `@clack/prompts` v1.9.0 与 `@clack/core` v1.6.0）的部分保留其原始 MIT 版权与许可声明，详见 [第三方许可声明](THIRD_PARTY_NOTICES.md) 与 [third_party/clack-MIT.txt](third_party/clack-MIT.txt)。
 
 <div align="right"><a href="#-unmbtclack">↑ 回到顶部</a></div>
 
@@ -386,7 +386,7 @@ Issues and pull requests are warmly welcome. Please review the SDD contract rule
 
 ### License
 
-Released under the [MIT License](LICENSE).
+Original project code is released under the [MIT License](LICENSE). Portions ported or adapted from upstream [`bombshell-dev/clack`](https://github.com/bombshell-dev/clack) (npm packages `@clack/prompts` v1.9.0 and `@clack/core` v1.6.0) retain their upstream MIT copyright and permission notices; see [Third-party notices](THIRD_PARTY_NOTICES.md) and [third_party/clack-MIT.txt](third_party/clack-MIT.txt).
 
 <div align="center">
 

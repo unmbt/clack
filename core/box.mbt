@@ -1,3 +1,8 @@
+// Portions of this file are ported from `@clack/prompts` v1.9.0
+// (https://github.com/bombshell-dev/clack).
+// Copyright (c) 2025-Present Bombshell contributors (https://bomb.sh/team)
+// Licensed under the MIT License; see THIRD_PARTY_NOTICES.md and third_party/clack-MIT.txt.
+
 ///|
 fn box_pad_for_line(
   line_len : Int32,

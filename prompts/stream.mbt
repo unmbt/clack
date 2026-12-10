@@ -1,3 +1,8 @@
+// Portions of this file are adapted from `@clack/prompts` v1.9.0
+// (https://github.com/bombshell-dev/clack).
+// Copyright (c) 2025-Present Bombshell contributors (https://bomb.sh/team)
+// Licensed under the MIT License; see THIRD_PARTY_NOTICES.md and third_party/clack-MIT.txt.
+
 ///|
 /// Chunk-by-chunk streaming log writer with guide rail and automatic terminal-width
 /// wrapping (1:1 upstream `@clack/prompts` `stream`).
