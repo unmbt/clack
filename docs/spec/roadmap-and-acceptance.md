@@ -51,7 +51,7 @@ AI 智能体必须按 **Phase 0 → Phase 5** 串行推进。每个阶段编码�
 
 ---
 
-## Phase 3：`term` 虚拟终端桩、`CallbackTerminal` 与三后端原生适配（下一里程碑）
+## Phase 3：`term` 虚拟终端桩、`CallbackTerminal` 与三后端原生适配
 
 * **目标**：实现 `VirtualTerminal`、`CallbackTerminal` 以及 `native` / `js` / `wasm` 真实终端适配器。
 * **复用 `moonset/cli/tty_native.c` 与 6 大 TTY 避坑清单**：
@@ -71,7 +71,7 @@ AI 智能体必须按 **Phase 0 → Phase 5** 串行推进。每个阶段编码�
 
 ---
 
-## Phase 4：`prompts`、`minimal` 命令式 API、`flow` 回退向导与根包门面（下一里程碑）
+## Phase 4：`prompts`、`minimal` 命令式 API、`flow` 回退向导与根包门面
 
 * **目标**：完成高层命令式组件、`group_multiselect`、`Spinner`（含 `dots`/`timer` 指示器与 TTY 键盘屏蔽）、`Progress`（`light`/`heavy`/`block`）、`log_*`、`note`、支持状态回退的 `run_wizard`，并在根包 `exports.mbt` 使用 `pub using` 完成 `@clack` 门面重导出。
 * **逐文件交付清单**：
@@ -90,7 +90,7 @@ AI 智能体必须按 **Phase 0 → Phase 5** 串行推进。每个阶段编码�
 
 ---
 
-## Phase 5：CLI 演示程序、Web `xterm.js` Demo 导出、文档校验与发布门禁（下一里程碑）
+## Phase 5：CLI 演示程序、Web `xterm.js` Demo 导出、文档校验与发布门禁
 
 * **目标**：编写 `cmd/demo` 全功能 CLI 交互展示程序、`cmd/web_demo` 浏览器 `xterm.js` 演示桥接模块（可被类似 `moonset/doc-web` 的 Vite + `@xterm/xterm` 前端直接导入）与 `README.mbt.md` 类型检查示例，通过全量发布级门禁。
 * **Web Demo 验收要点**：

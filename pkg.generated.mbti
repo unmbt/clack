@@ -22,9 +22,19 @@ pub async fn confirm(String, initial_value? : Bool, active_label? : String, inac
 
 pub async fn date(String, format? : @core.DateFormat, separator? : String, initial_value? : @core.SimpleDate, default_value? : @core.SimpleDate, min_date? : @core.SimpleDate, max_date? : @core.SimpleDate, validate? : (@core.SimpleDate) -> String?, validate_async? : async (@core.SimpleDate) -> String?, allow_back? : Bool, session? : @prompts.Session) -> @core.PromptOutcome[@core.SimpleDate] raise @term.TermError
 
+pub fn detect_color_level(is_tty~ : Bool, env_lookup~ : (String) -> String?) -> @ansi.ColorLevel
+
+pub fn display_width(StringView) -> Int32
+
+pub fn enable_ansi_output(stderr? : Bool) -> Bool
+
 pub async fn[T : Eq] group_multiselect(String, Array[@core.GroupOption[T]], initial_values? : Array[T], cursor_at? : T, required? : Bool, max_items? : Int32, selectable_groups? : Bool, group_spacing? : Int32, show_instructions? : Bool, allow_back? : Bool, session? : @prompts.Session) -> @core.PromptOutcome[Array[T]] raise @term.TermError
 
 pub async fn intro(StringView, session? : @prompts.Session) -> Unit raise @term.TermError
+
+pub fn is_stderr_tty() -> Bool
+
+pub fn is_stdout_tty() -> Bool
 
 pub async fn log_error(StringView, spacing? : Int32, secondary_symbol? : StringView, session? : @prompts.Session) -> Unit raise @term.TermError
 
@@ -75,6 +85,8 @@ pub async fn stream_success(Array[String], session? : @prompts.Session) -> Unit 
 pub async fn stream_warn(Array[String], session? : @prompts.Session) -> Unit raise @term.TermError
 
 pub async fn stream_warning(Array[String], session? : @prompts.Session) -> Unit raise @term.TermError
+
+pub fn strip_ansi(StringView) -> String
 
 pub fn strip_destructive_ansi(StringView) -> String
 

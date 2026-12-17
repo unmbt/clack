@@ -3,6 +3,36 @@ extern "js" fn js_is_tty() -> Bool =
   #| () => typeof process !== "undefined" && !!(process.stdin && process.stdin.isTTY && process.stdout && process.stdout.isTTY)
 
 ///|
+extern "js" fn js_is_stdout_tty() -> Bool =
+  #| () => typeof process !== "undefined" && !!(process.stdout && process.stdout.isTTY)
+
+///|
+extern "js" fn js_is_stderr_tty() -> Bool =
+  #| () => typeof process !== "undefined" && !!(process.stderr && process.stderr.isTTY)
+
+///|
+/// Return whether `stdout` is connected to an interactive terminal.
+pub fn is_stdout_tty() -> Bool {
+  js_is_stdout_tty()
+}
+
+///|
+/// Return whether `stderr` is connected to an interactive terminal.
+pub fn is_stderr_tty() -> Bool {
+  js_is_stderr_tty()
+}
+
+///|
+/// Check whether `stdout` (or `stderr` when `stderr=true`) is an ANSI-capable TTY.
+pub fn enable_ansi_output(stderr~ : Bool = false) -> Bool {
+  if stderr {
+    js_is_stderr_tty()
+  } else {
+    js_is_stdout_tty()
+  }
+}
+
+///|
 extern "js" fn js_cols() -> Int32 =
   #| () => (typeof process !== "undefined" && process.stdout && typeof process.stdout.columns === "number" && process.stdout.columns > 0) ? (process.stdout.columns | 0) : 80
 

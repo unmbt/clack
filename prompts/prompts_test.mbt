@@ -1057,3 +1057,89 @@ async test "prompts P2-3: default cancel_previous_background=false keeps earlier
   debug_inspect(outcome.val, content="Some(Submitted(true))")
   inspect(finished_first.val, content="true")
 }
+
+///|
+async test "prompts: TextModel Ctrl+E external-editor handoff clears active frame and restores terminal" {
+  let vt = @term.VirtualTerminal([b"draft text", b"\x05"])
+  let s = @prompts.Session(term=vt, color_level=None)
+  let model = @core.TextModel(
+    "Please enter a summary",
+    placeholder="  (submit nothing to open an external editor)",
+  )
+  let open_editor = Ref(false)
+  let adapter = @core.PromptAdapter(
+    on_key=fn(ev, allow_back) {
+      if ev.ctrl && (ev.code == End || ev.code == Char('e')) {
+        open_editor.val = true
+        Some(Submitted(model.value()))
+      } else {
+        model.on_key(ev, allow_back~)
+      }
+    },
+    view=fn() {
+      if open_editor.val {
+        {
+          phase: Submitted,
+          message: "",
+          body: CustomLines(
+            header=[],
+            lines=[],
+            cursor_line=None,
+            footer=[],
+            clear_on_submit=true,
+          ),
+          submitted_summary: None,
+          with_guide: false,
+          max_rows: None,
+        }
+      } else {
+        model.view()
+      }
+    },
+  )
+  let res = @prompts.run_prompt(adapter, session=s)
+  debug_inspect(res, content="Submitted(\"draft text\")")
+  inspect(open_editor.val, content="true")
+  inspect(vt.in_raw_mode(), content="false")
+  // Final committed frame erased the prompt without writing a submitted summary line
+  let frames = vt.frames()
+  let commit_frame = frames[frames.length() - 2]
+  inspect(commit_frame.contains("draft text"), content="false")
+  inspect(commit_frame.contains("\u{001b}[J"), content="true")
+}
+
+///|
+async test "prompts: guideless init-style flow omits guide bars across intro, log, confirm, text, and select" {
+  let vt = @term.VirtualTerminal([b"n", b"\r", b"\x1b[B", b"\r"])
+  let s = @prompts.Session(term=vt, color_level=None, with_guide=false)
+  @prompts.intro("moonset v0.4.3", session=s)
+  @prompts.log_info("Initializing configuration...", spacing=0, session=s)
+  let use_gh = @prompts.confirm(
+    "Use GitHub integration?",
+    initial_value=false,
+    session=s,
+  )
+  let branch = @prompts.text(
+    "Base branch?",
+    placeholder="main",
+    default_value="main",
+    session=s,
+  )
+  let access = @prompts.select(
+    "Default access?",
+    [
+      @core.SelectOption("restricted", "Private"),
+      @core.SelectOption("public", "Public"),
+    ],
+    session=s,
+  )
+  @prompts.log_success("Initialization complete.", spacing=0, session=s)
+  debug_inspect(use_gh, content="Submitted(false)")
+  debug_inspect(branch, content="Submitted(\"main\")")
+  debug_inspect(access, content="Submitted(\"public\")")
+  let out = vt.all_output()
+  inspect(out.contains("│"), content="false")
+  inspect(out.contains("┌"), content="false")
+  inspect(out.contains("└"), content="false")
+  inspect(vt.in_raw_mode(), content="false")
+}

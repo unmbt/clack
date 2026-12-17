@@ -73,3 +73,25 @@ async test "root @clack facade: end-to-end wizard with StepBack, Bracketed Paste
   inspect(rendered.contains("└  All set!"), content="true")
   inspect(vt.in_raw_mode(), content="false")
 }
+
+///|
+test "root @clack facade exposes stream TTY, color detection, width, and strip helpers" {
+  let lvl_no_color = @clack.detect_color_level(is_tty=true, env_lookup=fn(k) {
+    if k == "NO_COLOR" {
+      Some("1")
+    } else {
+      None
+    }
+  })
+  debug_inspect(lvl_no_color, content="None")
+  let lvl_tty = @clack.detect_color_level(is_tty=true, env_lookup=fn(_) { None })
+  debug_inspect(lvl_tty, content="Ansi16")
+  let styler = @clack.Styler(level=Ansi16)
+  let styled = styler.bold("moonset") + "@" + styler.green("0.4.3")
+  inspect(@clack.strip_ansi(styled), content="moonset@0.4.3")
+  inspect(@clack.display_width(styled), content="13")
+  let out_ansi = @clack.enable_ansi_output()
+  let err_ansi = @clack.enable_ansi_output(stderr=true)
+  assert_true(!out_ansi || @clack.is_stdout_tty())
+  assert_true(!err_ansi || @clack.is_stderr_tty())
+}

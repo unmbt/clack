@@ -1,5 +1,12 @@
 ///|
-pub using @ansi {type ColorLevel, type Styler, strip_destructive_ansi}
+pub using @ansi {
+  type ColorLevel,
+  type Styler,
+  detect_color_level,
+  display_width,
+  strip_ansi,
+  strip_destructive_ansi,
+}
 
 ///|
 pub using @core {
@@ -23,6 +30,9 @@ pub using @term {
   type NonInteractivePolicy,
   type TermError,
   type VirtualTerminal,
+  enable_ansi_output,
+  is_stderr_tty,
+  is_stdout_tty,
 }
 
 ///|

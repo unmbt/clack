@@ -97,6 +97,25 @@ fn notify_async_loop() -> Unit {
 }
 
 ///|
+/// Return whether `stdout` is connected to an interactive terminal (false on WASI/Wasm).
+pub fn is_stdout_tty() -> Bool {
+  false
+}
+
+///|
+/// Return whether `stderr` is connected to an interactive terminal (false on WASI/Wasm).
+pub fn is_stderr_tty() -> Bool {
+  false
+}
+
+///|
+/// Check whether `stdout` (or `stderr` when `stderr=true`) is an ANSI-capable TTY (false on WASI/Wasm).
+pub fn enable_ansi_output(stderr~ : Bool = false) -> Bool {
+  let _ = stderr
+  false
+}
+
+///|
 pub fn default_terminal() -> &Terminal {
   WasmTerminal()
 }

@@ -3,3 +3,8 @@ clack/
 .repos/
 node_modules/
 doc-web/
+scripts/
+bun.lock
+package.json
+README.md
+AGENTS.md

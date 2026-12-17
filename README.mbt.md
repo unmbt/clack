@@ -10,7 +10,7 @@ A refined, zero-dependency CLI prompt, wizard & custom TUI toolkit for MoonBit
 
 <br/>
 
-![Version](https://img.shields.io/badge/version-0.2.0-8A7FBA?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.4.0-8A7FBA?style=flat-square)
 ![MoonBit](https://img.shields.io/badge/MoonBit-v1.0.0--rc1%2B-3B82F6?style=flat-square)
 ![Targets](https://img.shields.io/badge/targets-native%20%7C%20js%20%7C%20wasm%20%7C%20wasm--gc-0EA5E9?style=flat-square)
 ![Dependencies](https://img.shields.io/badge/deps-zero%20external-2EA44F?style=flat-square)
@@ -50,7 +50,7 @@ A refined, zero-dependency CLI prompt, wizard & custom TUI toolkit for MoonBit
 **unmbt/clack** 致敬 [`@clack/prompts`](https://github.com/bombshell-dev/clack) v1.9.0 的导轨视觉语言，同时以 MoonBit 原生的无头状态机、行内差分渲染与结构化异步取消原语重写内核——**不引入任何外部第三方依赖**，仅基于 `moonbitlang/core` 与 `moonbitlang/core/async`，即可在原生终端、Node/Deno/Bun、WASI 乃至浏览器 `xterm.js` 与纯 Wasm-GC 中一致流畅地运行。
 
 > [!NOTE]
-> **当前状态：`v0.2.0` 全量可用。**
+> **当前状态：`v0.4.0` 全量可用。**
 > 完整实现 `@clack/prompts` v1.9.0 1:1 视觉与交互对齐：覆盖全部输入/选择/日期/路径组件、同步与异步校验（`Validating...`）、`Spinner`、`Progress`、`tasks`、`TaskLog`、`StreamLog`、`note`/`box`、支持 `StepBack` 历史回退的 `run_wizard`、双主题（`ClackTheme` / `MinimalTheme`）、`ACCESSIBLE` 无障碍模式、Bracketed Paste 粘贴保护，以及面向复杂自定义 TUI 的 `BodyView::CustomLines` + `run_prompt(on_background=...)` 扩展能力。
 
 ### 安装与 30 秒上手
@@ -240,7 +240,7 @@ The craft of a CLI tool is felt the very moment a user presses Enter.
 **unmbt/clack** brings 1:1 [`@clack/prompts`](https://github.com/bombshell-dev/clack) v1.9.0 visual & interactive parity to MoonBit, backed by headless pure state machines, inline diff rendering, and structured async cancellation — with **zero external dependencies**. Built exclusively on `moonbitlang/core` and `moonbitlang/core/async`, it runs cleanly across native terminals, Node.js / Deno / Bun, WASI, browser `xterm.js`, and pure `wasm-gc`.
 
 > [!NOTE]
-> **Current status: `v0.2.0` production-ready.**
+> **Current status: `v0.4.0` production-ready.**
 > Ships full `@clack/prompts` v1.9.0 parity: all input/selection/date/path prompts, sync & async validation (`Validating...`), `Spinner`, `Progress`, `tasks`, `TaskLog`, `StreamLog`, `note`/`box`, `run_wizard` with `StepBack` history, dual themes (`ClackTheme` & `MinimalTheme`), `ACCESSIBLE` mode, Bracketed Paste protection, and custom TUI primitives (`BodyView::CustomLines` + `run_prompt(on_background=...)`).
 
 ### Installation & 30-Second Quick Start

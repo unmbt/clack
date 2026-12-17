@@ -124,3 +124,14 @@ async test "CallbackTerminal: wait_resize wakes on set_size and coalesces burst 
   ct.close()
   debug_inspect(ct.wait_resize(), content="None")
 }
+
+///|
+test "single-stream TTY and ANSI output capability helpers are callable across targets" {
+  let out_tty = @term.is_stdout_tty()
+  let err_tty = @term.is_stderr_tty()
+  let out_ansi = @term.enable_ansi_output()
+  let err_ansi = @term.enable_ansi_output(stderr=true)
+  // ANSI output capability can never be true if the underlying stream is not a TTY
+  assert_true(!out_ansi || out_tty)
+  assert_true(!err_ansi || err_tty)
+}

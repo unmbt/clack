@@ -8,6 +8,12 @@ import {
 // Values
 pub fn default_terminal() -> &Terminal
 
+pub fn enable_ansi_output(stderr? : Bool) -> Bool
+
+pub fn is_stderr_tty() -> Bool
+
+pub fn is_stdout_tty() -> Bool
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror TermError {

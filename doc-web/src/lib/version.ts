@@ -7,4 +7,4 @@ declare const __CLACK_VERSION__: string | undefined;
 export const CLACK_VERSION: string =
   typeof __CLACK_VERSION__ === 'string' && __CLACK_VERSION__.length > 0
     ? __CLACK_VERSION__
-    : '0.2.0';
+    : '0.4.0';

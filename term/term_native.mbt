@@ -2,6 +2,15 @@
 extern "C" fn clack_tty_is_tty_ffi() -> Int32 = "clack_tty_is_tty"
 
 ///|
+extern "C" fn clack_tty_is_stdout_tty_ffi() -> Int32 = "clack_tty_is_stdout_tty"
+
+///|
+extern "C" fn clack_tty_is_stderr_tty_ffi() -> Int32 = "clack_tty_is_stderr_tty"
+
+///|
+extern "C" fn clack_tty_enable_color_ffi(is_stderr : Int32) -> Int32 = "clack_tty_enable_color"
+
+///|
 extern "C" fn clack_tty_enter_raw_ffi() -> Int32 = "clack_tty_enter_raw"
 
 ///|
@@ -31,14 +40,34 @@ fn native_write_sync(data : StringView) -> Unit {
 }
 
 ///|
+/// Return whether `stdout` is connected to an interactive terminal.
+pub fn is_stdout_tty() -> Bool {
+  clack_tty_is_stdout_tty_ffi() != 0
+}
+
+///|
+/// Return whether `stderr` is connected to an interactive terminal.
+pub fn is_stderr_tty() -> Bool {
+  clack_tty_is_stderr_tty_ffi() != 0
+}
+
+///|
+/// Check whether `stdout` (or `stderr` when `stderr=true`) is an ANSI-capable
+/// TTY, enabling `ENABLE_VIRTUAL_TERMINAL_PROCESSING` on Windows consoles.
+pub fn enable_ansi_output(stderr~ : Bool = false) -> Bool {
+  clack_tty_enable_color_ffi(if stderr { 1 } else { 0 }) != 0
+}
+
+///|
 /// Native OS terminal (Win32 Console / POSIX termios + cancellable `@stdio.stdin`).
 pub struct NativeTerminal {
   priv mut raw_active : Bool
+  priv mut vt_initialized : Bool
 }
 
 ///|
 pub fn NativeTerminal::NativeTerminal() -> NativeTerminal {
-  { raw_active: false, }
+  { raw_active: false, vt_initialized: false, }
 }
 
 ///|
@@ -82,10 +111,14 @@ pub impl Terminal for NativeTerminal with fn read_bytes(_self) {
 }
 
 ///|
-pub impl Terminal for NativeTerminal with fn write_str(_self, data) {
+pub impl Terminal for NativeTerminal with fn write_str(self, data) {
   let encoded = @utf8.encode(data)
   if encoded.length() == 0 {
     return
+  }
+  if !self.vt_initialized {
+    self.vt_initialized = true
+    ignore(clack_tty_enable_color_ffi(0))
   }
   @stdio.stdout.write(encoded) catch {
     err => raise IoFailure("\{Repr(err)}")

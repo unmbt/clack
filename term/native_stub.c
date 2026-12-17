@@ -70,6 +70,37 @@ static BOOL WINAPI clack_tty_ctrl_handler(DWORD ctrl_type) {
   return FALSE;
 }
 
+int clack_tty_is_stdout_tty(void) {
+  if (!_isatty(_fileno(stdout))) return 0;
+  HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+  if (hOut == INVALID_HANDLE_VALUE || hOut == NULL) return 0;
+  DWORD mode = 0;
+  return GetConsoleMode(hOut, &mode) ? 1 : 0;
+}
+
+int clack_tty_is_stderr_tty(void) {
+  if (!_isatty(_fileno(stderr))) return 0;
+  HANDLE hErr = GetStdHandle(STD_ERROR_HANDLE);
+  if (hErr == INVALID_HANDLE_VALUE || hErr == NULL) return 0;
+  DWORD mode = 0;
+  return GetConsoleMode(hErr, &mode) ? 1 : 0;
+}
+
+int clack_tty_enable_color(int is_stderr) {
+  int fd = is_stderr ? _fileno(stderr) : _fileno(stdout);
+  if (!_isatty(fd)) return 0;
+  HANDLE h = GetStdHandle(is_stderr ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+  if (h == INVALID_HANDLE_VALUE || h == NULL) return 0;
+  DWORD mode = 0;
+  if (!GetConsoleMode(h, &mode)) return 0;
+  if (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) return 1;
+  if (SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING |
+                            ENABLE_PROCESSED_OUTPUT)) {
+    return 1;
+  }
+  return 0;
+}
+
 int clack_tty_is_tty(void) {
   if (!_isatty(_fileno(stdin)) || !_isatty(_fileno(stdout))) {
     return 0;
@@ -267,6 +298,18 @@ static void clack_tty_restore_signals(void) {
   sigaction(SIGQUIT, &g_clack_orig_sigquit, NULL);
   sigaction(SIGWINCH, &g_clack_orig_sigwinch, NULL);
   g_clack_signals_installed = 0;
+}
+
+int clack_tty_is_stdout_tty(void) {
+  return isatty(STDOUT_FILENO) ? 1 : 0;
+}
+
+int clack_tty_is_stderr_tty(void) {
+  return isatty(STDERR_FILENO) ? 1 : 0;
+}
+
+int clack_tty_enable_color(int is_stderr) {
+  return isatty(is_stderr ? STDERR_FILENO : STDOUT_FILENO) ? 1 : 0;
 }
 
 int clack_tty_is_tty(void) {

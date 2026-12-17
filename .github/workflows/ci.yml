@@ -76,11 +76,15 @@ jobs:
           moon check --deny-warn --target wasm
           moon check --deny-warn ansi --target wasm-gc
           moon check --deny-warn core --target wasm-gc
+          moon check --deny-warn cmd/wasm_demo --target wasm-gc
           moon test --target js
           moon test --target wasm
           moon test ansi --target wasm-gc
           moon test core --target wasm-gc
+          moon test cmd/wasm_demo --target wasm-gc
           moon build cmd/web_demo --target js
+          moon build cmd/wasm_demo --target wasm
+          moon build cmd/wasm_demo --target wasm-gc
 
   publish:
     name: Publish to mooncakes.io
