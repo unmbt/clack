@@ -1,15 +1,15 @@
 ///|
 /// Async queue-backed callback terminal designed for browser `xterm.js` demos,
 /// embedded host event loops, and async cancellation tests.
-pub struct CallbackTerminal {
-  priv input_queue : @aqueue.Queue[Bytes?]
-  priv resize_queue : @aqueue.Queue[(Int32, Int32)?]
-  priv on_write : (StringView) -> Unit
-  priv mut cols : Int32
-  priv mut rows : Int32
-  priv tty : Bool
-  priv env : Map[String, String]
-  priv mut in_raw_mode : Bool
+struct CallbackTerminal {
+  input_queue : @aqueue.Queue[Bytes?]
+  resize_queue : @aqueue.Queue[(Int32, Int32)?]
+  on_write : (StringView) -> Unit
+  mut cols : Int32
+  mut rows : Int32
+  tty : Bool
+  env : Map[String, String]
+  mut in_raw_mode : Bool
 }
 
 ///|

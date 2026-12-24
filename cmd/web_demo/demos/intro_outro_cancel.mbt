@@ -3,7 +3,7 @@
 pub async fn demo_intro_outro_cancel(
   session : @clack.Session,
 ) -> Unit raise @clack.TermError {
-  @clack.intro("create-moon-app v0.4.0", session~)
+  @clack.intro("create-moon-app v0.4.1", session~)
   @clack.log_step("已读取当前目录配置", session~)
   match
     @clack.confirm(

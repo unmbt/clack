@@ -17,18 +17,18 @@ priv enum ActiveStep {
 /// (`InlineDriver[T]`), with zero `core/async` and zero WASI dependencies.
 /// Designed for browser `xterm.js` demos compiled to `--target wasm` or
 /// `--target wasm-gc`.
-pub struct WasmDemoSession {
-  priv theme : &@core.Theme
-  priv styler : @ansi.Styler
-  priv with_guide : Bool
-  priv mut cols : Int32
-  priv mut rows : Int32
-  priv mut pkg_name : String
-  priv mut target : String
-  priv mut confirmed : Bool
-  priv mut step : ActiveStep
-  priv mut started : Bool
-  priv mut done : Bool
+struct WasmDemoSession {
+  theme : &@core.Theme
+  styler : @ansi.Styler
+  with_guide : Bool
+  mut cols : Int32
+  mut rows : Int32
+  mut pkg_name : String
+  mut target : String
+  mut confirmed : Bool
+  mut step : ActiveStep
+  mut started : Bool
+  mut done : Bool
 }
 
 ///|

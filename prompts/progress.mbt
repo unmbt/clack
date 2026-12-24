@@ -15,22 +15,22 @@ pub(all) enum ProgressStyle {
 /// Deterministic progress bar matching upstream `@clack/prompts` styles
 /// (`light` `─`, `heavy` `━`, `block` `█`), with plain-text accessible mode,
 /// animated spinner glyphs, resize reflow, and clean final status lines.
-pub struct Progress {
-  priv session : Session
-  priv total : Int32
-  priv width : Int32
-  priv style : ProgressStyle
-  priv frames : Array[String]
-  priv cancel_message : String?
-  priv error_message : String?
-  priv renderer : @core.InlineDiffRenderer
-  priv mut current : Int32
-  priv mut message : String
-  priv mut frame_index : Int32
-  priv mut prev_cols : Int32
-  priv mut active : Bool
-  priv mut cancelled : Bool
-  priv mut last_milestone : Int32
+struct Progress {
+  session : Session
+  total : Int32
+  width : Int32
+  style : ProgressStyle
+  frames : Array[String]
+  cancel_message : String?
+  error_message : String?
+  renderer : @core.InlineDiffRenderer
+  mut current : Int32
+  mut message : String
+  mut frame_index : Int32
+  mut prev_cols : Int32
+  mut active : Bool
+  mut cancelled : Bool
+  mut last_milestone : Int32
 }
 
 ///|

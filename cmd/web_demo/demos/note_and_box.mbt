@@ -11,7 +11,7 @@ pub async fn demo_note_and_box(
     session~,
   )
   @clack.box(
-    "unmbt/clack v0.4.0\nNative · JS · Wasm · Wasm-GC",
+    "unmbt/clack v0.4.1\nNative · JS · Wasm · Wasm-GC",
     title="发布汇总",
     content_align=Center,
     title_align=Left,

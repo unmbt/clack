@@ -6,24 +6,24 @@
 ///|
 /// Headless searchable multi-select prompt state machine
 /// (1:1 upstream `@clack/prompts` `autocompleteMultiselect`).
-pub struct AutocompleteMultiSelectModel[T] {
-  priv message : String
-  priv mut options : Array[SelectOption[T]]
-  priv options_fn : ((String) -> Array[SelectOption[T]])?
-  priv mut selected : Array[Bool]
-  priv placeholder : String?
-  priv mut query_chars : Array[Char]
-  priv mut query_cursor : Int32
-  priv mut filtered : Array[Int32]
-  priv mut list_cursor : Int32
-  priv mut is_navigating : Bool
-  priv required : Bool
-  priv max_items : Int32?
-  priv has_custom_filter : Bool
-  priv filter : (String, SelectOption[T]) -> Bool
-  priv validate : ((Array[T]) -> String?)?
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
+struct AutocompleteMultiSelectModel[T] {
+  message : String
+  mut options : Array[SelectOption[T]]
+  options_fn : ((String) -> Array[SelectOption[T]])?
+  mut selected : Array[Bool]
+  placeholder : String?
+  mut query_chars : Array[Char]
+  mut query_cursor : Int32
+  mut filtered : Array[Int32]
+  mut list_cursor : Int32
+  mut is_navigating : Bool
+  required : Bool
+  max_items : Int32?
+  has_custom_filter : Bool
+  filter : (String, SelectOption[T]) -> Bool
+  validate : ((Array[T]) -> String?)?
+  mut phase : PromptPhase
+  with_guide : Bool
 }
 
 ///|

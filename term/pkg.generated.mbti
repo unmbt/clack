@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "unmbt/clack/term"
 
 import {
@@ -23,9 +23,7 @@ pub(all) suberror TermError {
 }
 
 // Types and methods
-pub struct CallbackTerminal {
-  // private fields
-}
+type CallbackTerminal
 pub fn CallbackTerminal::CallbackTerminal(on_write~ : (StringView) -> Unit, cols? : Int32, rows? : Int32, tty? : Bool, env? : Map[String, String]) -> Self
 pub fn CallbackTerminal::close(Self) -> Unit
 pub async fn CallbackTerminal::enter_raw_mode(Self) -> Unit raise TermError
@@ -43,9 +41,7 @@ pub async fn CallbackTerminal::write_final(Self, StringView) -> Unit nocancel
 pub async fn CallbackTerminal::write_str(Self, StringView) -> Unit raise TermError
 pub impl Terminal for CallbackTerminal
 
-pub struct NativeTerminal {
-  // private fields
-}
+type NativeTerminal
 pub fn NativeTerminal::NativeTerminal() -> Self
 pub impl Terminal for NativeTerminal
 
@@ -55,9 +51,7 @@ pub(all) enum NonInteractivePolicy {
   Fail
 }
 
-pub struct VirtualTerminal {
-  // private fields
-}
+type VirtualTerminal
 pub fn VirtualTerminal::VirtualTerminal(Array[Bytes], cols? : Int32, rows? : Int32, tty? : Bool, env? : Map[String, String]) -> Self
 pub fn VirtualTerminal::all_output(Self) -> String
 pub async fn VirtualTerminal::enter_raw_mode(Self) -> Unit raise TermError

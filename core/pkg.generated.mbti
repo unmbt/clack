@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "unmbt/clack/core"
 
 import {
@@ -18,9 +18,7 @@ pub fn slice_viewport_lines(Array[String], Int32, Int32, Int32) -> Array[String]
 // Errors
 
 // Types and methods
-pub struct AutocompleteModel[T] {
-  // private fields
-}
+type AutocompleteModel[T]
 pub fn[T : Show] AutocompleteModel::AutocompleteModel(String, Array[SelectOption[T]], placeholder? : String, initial_user_input? : String, initial_index? : Int32, max_items? : Int32, complete_on_tab? : Bool, filter? : (String, SelectOption[T]) -> Bool, options_fn? : (String) -> Array[SelectOption[T]], value_to_string? : (T) -> String, empty_error? : String, validate? : (T) -> String?, with_guide? : Bool) -> Self[T]
 pub fn[T] AutocompleteModel::as_adapter(Self[T]) -> PromptAdapter[T]
 pub fn[T] AutocompleteModel::filtered_count(Self[T]) -> Int32
@@ -31,9 +29,7 @@ pub fn[T] AutocompleteModel::set_options(Self[T], Array[SelectOption[T]]) -> Uni
 pub fn[T] AutocompleteModel::set_phase(Self[T], PromptPhase) -> Unit
 pub fn[T] AutocompleteModel::view(Self[T]) -> FrameSpec
 
-pub struct AutocompleteMultiSelectModel[T] {
-  // private fields
-}
+type AutocompleteMultiSelectModel[T]
 pub fn[T : Show] AutocompleteMultiSelectModel::AutocompleteMultiSelectModel(String, Array[SelectOption[T]], initial_indices? : Array[Int32], placeholder? : String, required? : Bool, max_items? : Int32, filter? : (String, SelectOption[T]) -> Bool, options_fn? : (String) -> Array[SelectOption[T]], value_to_string? : (T) -> String, validate? : (Array[T]) -> String?, with_guide? : Bool) -> Self[T]
 pub fn[T] AutocompleteMultiSelectModel::as_adapter(Self[T]) -> PromptAdapter[Array[T]]
 pub fn[T] AutocompleteMultiSelectModel::on_key(Self[T], KeyEvent, allow_back? : Bool) -> PromptOutcome[Array[T]]?
@@ -82,9 +78,7 @@ pub fn ClackTheme::render_note_with(Self, StringView, StringView, @ansi.Styler, 
 pub fn ClackTheme::render_outro(Self, StringView, @ansi.Styler) -> String
 pub impl Theme for ClackTheme
 
-pub struct ConfirmModel {
-  // private fields
-}
+type ConfirmModel
 pub fn ConfirmModel::ConfirmModel(String, initial_value? : Bool, active_label? : String, inactive_label? : String, vertical? : Bool, with_guide? : Bool) -> Self
 pub fn ConfirmModel::as_adapter(Self) -> PromptAdapter[Bool]
 pub fn ConfirmModel::on_key(Self, KeyEvent, allow_back? : Bool) -> PromptOutcome[Bool]?
@@ -98,9 +92,7 @@ pub(all) enum DateFormat {
   Dmy
 }
 
-pub struct DateModel {
-  // private fields
-}
+type DateModel
 pub fn DateModel::DateModel(String, format? : DateFormat, separator? : String, initial_value? : SimpleDate, default_value? : SimpleDate, min_date? : SimpleDate, max_date? : SimpleDate, validate? : (SimpleDate) -> String?, with_guide? : Bool) -> Self
 pub fn DateModel::as_adapter(Self) -> PromptAdapter[SimpleDate]
 pub fn DateModel::formatted_value(Self) -> String
@@ -125,9 +117,7 @@ pub(all) struct FrameSpec {
   max_rows : Int32?
 }
 
-pub struct GroupMultiSelectModel[T] {
-  // private fields
-}
+type GroupMultiSelectModel[T]
 pub fn[T] GroupMultiSelectModel::GroupMultiSelectModel(String, Array[GroupOption[T]], initial_indices? : Array[Int32], initial_cursor? : Int32, required? : Bool, max_items? : Int32, selectable_groups? : Bool, group_spacing? : Int32, show_instructions? : Bool, with_guide? : Bool) -> Self[T]
 pub fn[T] GroupMultiSelectModel::as_adapter(Self[T]) -> PromptAdapter[Array[T]]
 pub fn[T] GroupMultiSelectModel::cursor(Self[T]) -> Int32
@@ -149,18 +139,14 @@ pub(all) enum GroupRowView {
   Item(row~ : OptionRowView, is_last_in_group~ : Bool, in_active_group~ : Bool, selectable_groups~ : Bool)
 }
 
-pub struct InlineDiffRenderer {
-  // private fields
-}
+type InlineDiffRenderer
 pub fn InlineDiffRenderer::InlineDiffRenderer() -> Self
 pub fn InlineDiffRenderer::commit(Self, Array[String], Int32, sync_output~ : Bool) -> String
 pub fn InlineDiffRenderer::on_resize(Self, new_cols? : Int32) -> String
 pub fn InlineDiffRenderer::patch(Self, Array[String], Int32, sync_output~ : Bool) -> String
 pub fn InlineDiffRenderer::reset(Self) -> Unit
 
-pub struct InlineDriver[T] {
-  // private fields
-}
+type InlineDriver[T]
 pub fn[T] InlineDriver::InlineDriver(PromptAdapter[T], theme? : &Theme, styler? : @ansi.Styler, cols? : Int32, rows? : Int32, allow_back? : Bool, sync_output? : Bool) -> Self[T]
 pub fn[T] InlineDriver::feed(Self[T], BytesView) -> (String, PromptOutcome[T]?)
 pub fn[T] InlineDriver::flush_escape(Self[T]) -> (String, PromptOutcome[T]?)
@@ -189,9 +175,7 @@ pub(all) enum KeyCode {
   Space
 }
 
-pub struct KeyDecoder {
-  // private fields
-}
+type KeyDecoder
 pub fn KeyDecoder::KeyDecoder() -> Self
 pub fn KeyDecoder::feed(Self, BytesView) -> Array[KeyEvent]
 pub fn KeyDecoder::flush_escape(Self) -> KeyEvent?
@@ -217,9 +201,7 @@ pub fn MinimalTheme::render_note(Self, StringView, StringView, @ansi.Styler) -> 
 pub fn MinimalTheme::render_outro(Self, StringView, @ansi.Styler) -> String
 pub impl Theme for MinimalTheme
 
-pub struct MultiLineModel {
-  // private fields
-}
+type MultiLineModel
 pub fn MultiLineModel::MultiLineModel(String, placeholder? : String, default_value? : String, initial_value? : String, show_submit? : Bool, validate? : (String) -> String?, with_guide? : Bool) -> Self
 pub fn MultiLineModel::as_adapter(Self) -> PromptAdapter[String]
 pub fn MultiLineModel::on_key(Self, KeyEvent, allow_back? : Bool) -> PromptOutcome[String]?
@@ -227,9 +209,7 @@ pub fn MultiLineModel::set_phase(Self, PromptPhase) -> Unit
 pub fn MultiLineModel::value(Self) -> String
 pub fn MultiLineModel::view(Self) -> FrameSpec
 
-pub struct MultiSelectModel[T] {
-  // private fields
-}
+type MultiSelectModel[T]
 pub fn[T] MultiSelectModel::MultiSelectModel(String, Array[SelectOption[T]], initial_indices? : Array[Int32], initial_cursor? : Int32, required? : Bool, max_items? : Int32, show_instructions? : Bool, with_guide? : Bool) -> Self[T]
 pub fn[T] MultiSelectModel::as_adapter(Self[T]) -> PromptAdapter[Array[T]]
 pub fn[T] MultiSelectModel::cursor(Self[T]) -> Int32
@@ -247,9 +227,7 @@ pub(all) struct OptionRowView {
   is_multi : Bool
 }
 
-pub struct PasswordModel {
-  // private fields
-}
+type PasswordModel
 pub fn PasswordModel::PasswordModel(String, mask? : Char?, clear_on_error? : Bool, validate? : (String) -> String?, with_guide? : Bool) -> Self
 pub fn PasswordModel::as_adapter(Self) -> PromptAdapter[String]
 pub fn PasswordModel::masked(Self) -> String
@@ -288,9 +266,7 @@ pub(all) enum PromptPhase {
   Reverted
 }
 
-pub struct SelectKeyModel[T] {
-  // private fields
-}
+type SelectKeyModel[T]
 pub fn[T] SelectKeyModel::SelectKeyModel(String, Array[SelectKeyOption[T]], initial_index? : Int32, case_sensitive? : Bool, with_guide? : Bool) -> Self[T]
 pub fn[T] SelectKeyModel::as_adapter(Self[T]) -> PromptAdapter[T]
 pub fn[T] SelectKeyModel::cursor(Self[T]) -> Int32
@@ -316,9 +292,7 @@ pub(all) struct SelectKeyRowView {
   is_disabled : Bool
 }
 
-pub struct SelectModel[T] {
-  // private fields
-}
+type SelectModel[T]
 pub fn[T] SelectModel::SelectModel(String, Array[SelectOption[T]], initial_index? : Int32, max_items? : Int32, show_instructions? : Bool, with_guide? : Bool) -> Self[T]
 pub fn[T] SelectModel::as_adapter(Self[T]) -> PromptAdapter[T]
 pub fn[T] SelectModel::cursor(Self[T]) -> Int32
@@ -345,9 +319,7 @@ pub fn SimpleDate::SimpleDate(Int32, Int32, Int32) -> Self
 pub fn SimpleDate::compare(Self, Self) -> Int32
 pub fn SimpleDate::to_iso_string(Self) -> String
 
-pub struct TextModel {
-  // private fields
-}
+type TextModel
 pub fn TextModel::TextModel(String, placeholder? : String, default_value? : String, initial_value? : String, validate? : (String) -> String?, with_guide? : Bool) -> Self
 pub fn TextModel::as_adapter(Self) -> PromptAdapter[String]
 pub fn TextModel::cursor(Self) -> Int32

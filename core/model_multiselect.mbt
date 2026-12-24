@@ -5,17 +5,17 @@
 
 ///|
 /// Headless multi-select prompt state machine with Space/a/i/required validation.
-pub struct MultiSelectModel[T] {
-  priv message : String
-  priv options : Array[SelectOption[T]]
-  priv selected : Array[Bool]
-  priv mut cursor : Int32
-  priv all_disabled : Bool
-  priv required : Bool
-  priv max_items : Int32?
-  priv show_instructions : Bool
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
+struct MultiSelectModel[T] {
+  message : String
+  options : Array[SelectOption[T]]
+  selected : Array[Bool]
+  mut cursor : Int32
+  all_disabled : Bool
+  required : Bool
+  max_items : Int32?
+  show_instructions : Bool
+  mut phase : PromptPhase
+  with_guide : Bool
 }
 
 ///|

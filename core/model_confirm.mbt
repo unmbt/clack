@@ -5,14 +5,14 @@
 
 ///|
 /// Headless boolean confirm prompt state machine (1:1 upstream Clack ConfirmPrompt).
-pub struct ConfirmModel {
-  priv message : String
-  priv mut value : Bool
-  priv active_label : String
-  priv inactive_label : String
-  priv vertical : Bool
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
+struct ConfirmModel {
+  message : String
+  mut value : Bool
+  active_label : String
+  inactive_label : String
+  vertical : Bool
+  mut phase : PromptPhase
+  with_guide : Bool
 }
 
 ///|

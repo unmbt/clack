@@ -6,11 +6,11 @@
 ///|
 /// Chunk-by-chunk streaming log writer with guide rail and automatic terminal-width
 /// wrapping (1:1 upstream `@clack/prompts` `stream`).
-pub struct StreamLog {
-  priv session : Session
-  priv prefix : String
-  priv mut line_width : Int32
-  priv mut finished : Bool
+struct StreamLog {
+  session : Session
+  prefix : String
+  mut line_width : Int32
+  mut finished : Bool
 }
 
 ///|

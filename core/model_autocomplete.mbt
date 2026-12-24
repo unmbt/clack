@@ -51,25 +51,25 @@ fn[T] default_autocomplete_filter(
 /// Headless searchable autocomplete single-select state machine.
 /// Keeps printable keys (`j`, `k`, `a`, `i`, `Space`, etc.) bound to the search input
 /// and uses Up/Down arrows for candidate navigation (1:1 upstream Clack).
-pub struct AutocompleteModel[T] {
-  priv message : String
-  priv mut options : Array[SelectOption[T]]
-  priv options_fn : ((String) -> Array[SelectOption[T]])?
-  priv placeholder : String?
-  priv mut query_chars : Array[Char]
-  priv mut query_cursor : Int32
-  priv mut filtered : Array[Int32]
-  priv mut list_cursor : Int32
-  priv mut is_navigating : Bool
-  priv max_items : Int32?
-  priv complete_on_tab : Bool
-  priv has_custom_filter : Bool
-  priv filter : (String, SelectOption[T]) -> Bool
-  priv value_to_string : ((T) -> String)?
-  priv empty_error : String
-  priv validate : ((T) -> String?)?
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
+struct AutocompleteModel[T] {
+  message : String
+  mut options : Array[SelectOption[T]]
+  options_fn : ((String) -> Array[SelectOption[T]])?
+  placeholder : String?
+  mut query_chars : Array[Char]
+  mut query_cursor : Int32
+  mut filtered : Array[Int32]
+  mut list_cursor : Int32
+  mut is_navigating : Bool
+  max_items : Int32?
+  complete_on_tab : Bool
+  has_custom_filter : Bool
+  filter : (String, SelectOption[T]) -> Bool
+  value_to_string : ((T) -> String)?
+  empty_error : String
+  validate : ((T) -> String?)?
+  mut phase : PromptPhase
+  with_guide : Bool
 }
 
 ///|

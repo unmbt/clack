@@ -11,20 +11,20 @@ priv enum GroupFlatRow {
 
 ///|
 /// Headless grouped multi-select prompt state machine (1:1 upstream Clack + moonset tree).
-pub struct GroupMultiSelectModel[T] {
-  priv message : String
-  priv flat_options : Array[SelectOption[T]]
-  priv rows : Array[GroupFlatRow]
-  priv selected : Array[Bool]
-  priv mut cursor : Int32
-  priv all_disabled : Bool
-  priv required : Bool
-  priv max_items : Int32?
-  priv selectable_groups : Bool
-  priv group_spacing : Int32
-  priv show_instructions : Bool
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
+struct GroupMultiSelectModel[T] {
+  message : String
+  flat_options : Array[SelectOption[T]]
+  rows : Array[GroupFlatRow]
+  selected : Array[Bool]
+  mut cursor : Int32
+  all_disabled : Bool
+  required : Bool
+  max_items : Int32?
+  selectable_groups : Bool
+  group_spacing : Int32
+  show_instructions : Bool
+  mut phase : PromptPhase
+  with_guide : Bool
 }
 
 ///|

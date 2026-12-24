@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "unmbt/clack/prompts"
 
 import {
@@ -89,9 +89,7 @@ pub struct PathEntry {
 }
 pub fn PathEntry::PathEntry(String, Bool) -> Self
 
-pub struct Progress {
-  // private fields
-}
+type Progress
 pub fn Progress::Progress(total~ : Int32, width? : Int32, style? : ProgressStyle, cancel_message? : String, error_message? : String, session? : Session) -> Self
 pub async fn Progress::advance(Self, delta? : Int32, message? : StringView) -> Unit raise @term.TermError
 pub async fn Progress::cancel(Self, message? : StringView) -> Unit nocancel
@@ -125,9 +123,7 @@ pub fn Session::Session(term? : &@term.Terminal, theme? : &@core.Theme, color_le
 pub fn Session::is_ci(Self) -> Bool
 pub fn Session::is_interactive(Self) -> Bool
 
-pub struct Spinner {
-  // private fields
-}
+type Spinner
 pub fn Spinner::Spinner(session? : Session, frames? : Array[String], interval_ms? : Int32, indicator? : SpinnerIndicator, show_timer? : Bool, style_frame? : (String) -> String, on_cancel? : () -> Unit, cancel_message? : String, error_message? : String) -> Self
 pub async fn Spinner::cancel(Self, message? : StringView) -> Unit nocancel
 pub async fn Spinner::clear(Self) -> Unit nocancel
@@ -144,9 +140,7 @@ pub(all) enum SpinnerIndicator {
   Timer
 }
 
-pub struct StreamLog {
-  // private fields
-}
+type StreamLog
 pub async fn StreamLog::finish(Self) -> Unit raise @term.TermError
 pub async fn StreamLog::start(kind? : StringView, session? : Session) -> Self raise @term.TermError
 pub async fn StreamLog::write(Self, StringView) -> Unit raise @term.TermError
@@ -158,9 +152,7 @@ pub struct Task {
 }
 pub fn Task::Task(String, enabled? : Bool, async (Spinner) -> String?) -> Self
 
-pub struct TaskLog {
-  // private fields
-}
+type TaskLog
 pub fn TaskLog::TaskLog(title~ : String, limit? : Int32, spacing? : Int32, retain_log? : Bool, session? : Session) -> Self
 pub async fn TaskLog::error(Self, StringView, show_log? : Bool) -> Unit raise @term.TermError
 pub fn TaskLog::group(Self, String) -> TaskLogGroup
@@ -168,9 +160,7 @@ pub async fn TaskLog::message(Self, StringView, raw? : Bool) -> Unit raise @term
 pub async fn TaskLog::start(Self) -> Unit raise @term.TermError
 pub async fn TaskLog::success(Self, StringView, show_log? : Bool) -> Unit raise @term.TermError
 
-pub struct TaskLogGroup {
-  // private fields
-}
+type TaskLogGroup
 pub async fn TaskLogGroup::error(Self, StringView) -> Unit raise @term.TermError
 pub async fn TaskLogGroup::message(Self, StringView, raw? : Bool) -> Unit raise @term.TermError
 pub async fn TaskLogGroup::success(Self, StringView) -> Unit raise @term.TermError

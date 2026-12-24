@@ -1,14 +1,14 @@
 ///|
 /// Deterministic in-memory virtual terminal for unit and integration testing.
-pub struct VirtualTerminal {
-  priv scripted_keys : Array[Bytes]
-  priv mut cursor : Int32
-  priv output_frames : Array[String]
-  priv mut cols : Int32
-  priv mut rows : Int32
-  priv mut tty : Bool
-  priv env : Map[String, String]
-  priv mut in_raw_mode : Bool
+struct VirtualTerminal {
+  scripted_keys : Array[Bytes]
+  mut cursor : Int32
+  output_frames : Array[String]
+  mut cols : Int32
+  mut rows : Int32
+  mut tty : Bool
+  env : Map[String, String]
+  mut in_raw_mode : Bool
 }
 
 ///|

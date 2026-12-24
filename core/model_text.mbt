@@ -35,16 +35,16 @@ fn delete_char_at(chars : Array[Char], idx : Int32) -> Array[Char] {
 
 ///|
 /// Headless single-line text input prompt state machine.
-pub struct TextModel {
-  priv message : String
-  priv placeholder : String?
-  priv default_value : String?
-  priv mut chars : Array[Char]
-  priv mut cursor : Int32
-  priv validate : ((String) -> String?)?
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
-  priv mut final_value : String
+struct TextModel {
+  message : String
+  placeholder : String?
+  default_value : String?
+  mut chars : Array[Char]
+  mut cursor : Int32
+  validate : ((String) -> String?)?
+  mut phase : PromptPhase
+  with_guide : Bool
+  mut final_value : String
 }
 
 ///|
@@ -226,15 +226,15 @@ pub fn TextModel::as_adapter(self : TextModel) -> PromptAdapter[String] {
 
 ///|
 /// Headless masked/hidden password input prompt state machine.
-pub struct PasswordModel {
-  priv message : String
-  priv mask : Char?
-  priv clear_on_error : Bool
-  priv mut chars : Array[Char]
-  priv mut cursor : Int32
-  priv validate : ((String) -> String?)?
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
+struct PasswordModel {
+  message : String
+  mask : Char?
+  clear_on_error : Bool
+  mut chars : Array[Char]
+  mut cursor : Int32
+  validate : ((String) -> String?)?
+  mut phase : PromptPhase
+  with_guide : Bool
 }
 
 ///|

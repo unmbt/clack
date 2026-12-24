@@ -119,11 +119,11 @@ extern "js" fn js_attach_tty(
 
 ///|
 /// JS runtime terminal (Node.js / Deno / Bun CLI; gracefully reports non-TTY in browsers).
-pub struct JsTerminal {
-  priv input_queue : @aqueue.Queue[Bytes?]
-  priv resize_queue : @aqueue.Queue[(Int32, Int32)?]
-  priv mut detach : (() -> Unit)?
-  priv mut raw_active : Bool
+struct JsTerminal {
+  input_queue : @aqueue.Queue[Bytes?]
+  resize_queue : @aqueue.Queue[(Int32, Int32)?]
+  mut detach : (() -> Unit)?
+  mut raw_active : Bool
 }
 
 ///|

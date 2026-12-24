@@ -2,6 +2,15 @@
 
 All notable changes to `unmbt/clack` are documented in this file.
 
+## [0.4.1] - 2026-12-24
+
+### Changed
+
+- **MoonBit `1.0.0-rc3` compatibility (`[0102] pub_struct_all_private`)**:
+  - Updated all 25 opaque public structs across `core`, `prompts`, `term`, `cmd/wasm_demo`, and `cmd/web_demo` from `pub struct { priv ... }` to abstract `struct { ... }` syntax, eliminating all `Warning [0102]` diagnostics under `--deny-warn` with zero breaking API changes.
+  - Regenerated `.mbti` interface files under MoonBit `1.0.0-rc3+59b6157b9`.
+  - Updated GitHub Actions workflows (`ci.yml`, `deploy-docs.yml`) to MoonBit `1.0.0-rc3+59b6157b9`.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

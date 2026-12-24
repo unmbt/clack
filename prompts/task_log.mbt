@@ -17,22 +17,22 @@ priv struct TaskLogBuffer {
 /// - Strips destructive cursor/clear CSI via `@ansi.strip_destructive_ansi`
 /// - Supports `limit` (including `0`), `retain_log`, `spacing`, nested `group(name)`, and live TTY redraw
 /// - Collapses cleanly on `success()` and retains full output on `error()`
-pub struct TaskLog {
-  priv session : Session
-  priv title : String
-  priv limit : Int32?
-  priv spacing : Int32
-  priv retain_log : Bool
-  priv renderer : @core.InlineDiffRenderer
-  priv buffers : Array[TaskLogBuffer]
-  priv mut last_was_raw : Bool
-  priv mut started : Bool
+struct TaskLog {
+  session : Session
+  title : String
+  limit : Int32?
+  spacing : Int32
+  retain_log : Bool
+  renderer : @core.InlineDiffRenderer
+  buffers : Array[TaskLogBuffer]
+  mut last_was_raw : Bool
+  mut started : Bool
 }
 
 ///|
-pub struct TaskLogGroup {
-  priv parent : TaskLog
-  priv buf_idx : Int32
+struct TaskLogGroup {
+  parent : TaskLog
+  buf_idx : Int32
 }
 
 ///|

@@ -143,24 +143,24 @@ fn clamp_i32(val : Int32, lo : Int32, hi : Int32) -> Int32 {
 
 ///|
 /// Headless segmented date picker state machine (1:1 upstream `@clack/prompts` `date`).
-pub struct DateModel {
-  priv message : String
-  priv separator : String
-  priv segments : Array[DateSegmentKind]
-  priv mut year_buf : String
-  priv mut month_buf : String
-  priv mut day_buf : String
-  priv mut seg_index : Int32
-  priv mut segment_selected : Bool
-  priv mut pending_tens_digit : Char?
-  priv default_value : SimpleDate?
-  priv min_date : SimpleDate?
-  priv max_date : SimpleDate?
-  priv validate : ((SimpleDate) -> String?)?
-  priv mut inline_error : String?
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
-  priv mut final_date : SimpleDate?
+struct DateModel {
+  message : String
+  separator : String
+  segments : Array[DateSegmentKind]
+  mut year_buf : String
+  mut month_buf : String
+  mut day_buf : String
+  mut seg_index : Int32
+  mut segment_selected : Bool
+  mut pending_tens_digit : Char?
+  default_value : SimpleDate?
+  min_date : SimpleDate?
+  max_date : SimpleDate?
+  validate : ((SimpleDate) -> String?)?
+  mut inline_error : String?
+  mut phase : PromptPhase
+  with_guide : Bool
+  mut final_date : SimpleDate?
 }
 
 ///|

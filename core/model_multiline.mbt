@@ -36,19 +36,19 @@ fn sanitize_paste_multiline(raw : String) -> String {
 /// - Stores Unicode scalars (`Array[Char]`), keeping astral emoji/CJK intact (upstream #641)
 /// - Filters control chars (upstream #638)
 /// - Submits on double Enter (`show_submit=false`) or via Tab-focused `[ submit ]` (`show_submit=true`)
-pub struct MultiLineModel {
-  priv message : String
-  priv placeholder : String?
-  priv default_value : String?
-  priv show_submit : Bool
-  priv mut chars : Array[Char]
-  priv mut cursor : Int32
-  priv mut submit_focused : Bool
-  priv mut last_key_was_return : Bool
-  priv validate : ((String) -> String?)?
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
-  priv mut final_value : String
+struct MultiLineModel {
+  message : String
+  placeholder : String?
+  default_value : String?
+  show_submit : Bool
+  mut chars : Array[Char]
+  mut cursor : Int32
+  mut submit_focused : Bool
+  mut last_key_was_return : Bool
+  validate : ((String) -> String?)?
+  mut phase : PromptPhase
+  with_guide : Bool
+  mut final_value : String
 }
 
 ///|

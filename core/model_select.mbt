@@ -54,15 +54,15 @@ fn[T] find_last_enabled_cursor(options : Array[SelectOption[T]]) -> Int32? {
 
 ///|
 /// Headless single-select prompt state machine with disabled-item skipping.
-pub struct SelectModel[T] {
-  priv message : String
-  priv options : Array[SelectOption[T]]
-  priv mut cursor : Int32
-  priv all_disabled : Bool
-  priv max_items : Int32?
-  priv show_instructions : Bool
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
+struct SelectModel[T] {
+  message : String
+  options : Array[SelectOption[T]]
+  mut cursor : Int32
+  all_disabled : Bool
+  max_items : Int32?
+  show_instructions : Bool
+  mut phase : PromptPhase
+  with_guide : Bool
 }
 
 ///|

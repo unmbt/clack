@@ -60,9 +60,9 @@ pub fn enable_ansi_output(stderr~ : Bool = false) -> Bool {
 
 ///|
 /// Native OS terminal (Win32 Console / POSIX termios + cancellable `@stdio.stdin`).
-pub struct NativeTerminal {
-  priv mut raw_active : Bool
-  priv mut vt_initialized : Bool
+struct NativeTerminal {
+  mut raw_active : Bool
+  mut vt_initialized : Bool
 }
 
 ///|

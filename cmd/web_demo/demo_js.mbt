@@ -1,9 +1,9 @@
 ///|
 /// Active browser `xterm.js` demo session handle (JS target ES Module bridge).
-pub struct WebDemoHandle {
-  priv term : @clack.CallbackTerminal
-  priv controller : @js_async.AbortController
-  priv done : @js_async.Promise[Unit]
+struct WebDemoHandle {
+  term : @clack.CallbackTerminal
+  controller : @js_async.AbortController
+  done : @js_async.Promise[Unit]
 }
 
 ///|

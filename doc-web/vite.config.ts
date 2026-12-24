@@ -16,7 +16,7 @@ function readClackVersion(): string {
   } catch {
     // Fallback if moon.mod is unavailable
   }
-  return '0.4.0';
+  return '0.4.1';
 }
 
 function resolveBasePath(): string {

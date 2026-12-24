@@ -16,14 +16,14 @@ pub fn[T] SelectKeyOption::SelectKeyOption(
 
 ///|
 /// Headless single-key instant selection prompt (1:1 upstream `@clack/prompts` `selectKey`).
-pub struct SelectKeyModel[T] {
-  priv message : String
-  priv options : Array[SelectKeyOption[T]]
-  priv case_sensitive : Bool
-  priv mut cursor : Int32
-  priv all_disabled : Bool
-  priv mut phase : PromptPhase
-  priv with_guide : Bool
+struct SelectKeyModel[T] {
+  message : String
+  options : Array[SelectKeyOption[T]]
+  case_sensitive : Bool
+  mut cursor : Int32
+  all_disabled : Bool
+  mut phase : PromptPhase
+  with_guide : Bool
 }
 
 ///|

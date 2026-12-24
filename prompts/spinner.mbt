@@ -18,24 +18,24 @@ const ACCESSIBLE_HEARTBEAT_MS : Int32 = 30000
 /// (absorbing upstream #645), keyboard input suppression in TTY mode,
 /// accessible mode support (with 30s heartbeat in `with_spinner`),
 /// and CI message-change logging.
-pub struct Spinner {
-  priv session : Session
-  priv frames : Array[String]
-  priv interval_ms : Int32
-  priv indicator : SpinnerIndicator
-  priv style_frame : ((String) -> String)?
-  priv on_cancel : (() -> Unit)?
-  priv cancel_message : String?
-  priv error_message : String?
-  priv renderer : @core.InlineDiffRenderer
-  priv mut current_message : String
-  priv mut prev_ci_message : String
-  priv mut frame_index : Int32
-  priv mut dot_step : Int32
-  priv mut start_ms : Int64
-  priv mut prev_cols : Int32
-  priv mut active : Bool
-  priv mut cancelled : Bool
+struct Spinner {
+  session : Session
+  frames : Array[String]
+  interval_ms : Int32
+  indicator : SpinnerIndicator
+  style_frame : ((String) -> String)?
+  on_cancel : (() -> Unit)?
+  cancel_message : String?
+  error_message : String?
+  renderer : @core.InlineDiffRenderer
+  mut current_message : String
+  mut prev_ci_message : String
+  mut frame_index : Int32
+  mut dot_step : Int32
+  mut start_ms : Int64
+  mut prev_cols : Int32
+  mut active : Bool
+  mut cancelled : Bool
 }
 
 ///|

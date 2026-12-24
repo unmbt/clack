@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "unmbt/clack/cmd/wasm_demo"
 
 import {
@@ -10,9 +10,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct WasmDemoSession {
-  // private fields
-}
+type WasmDemoSession
 pub fn WasmDemoSession::WasmDemoSession(cols? : Int32, rows? : Int32, minimal? : Bool, color_level? : @ansi.ColorLevel) -> Self
 pub fn WasmDemoSession::feed(Self, BytesView) -> String
 pub fn WasmDemoSession::feed_text(Self, StringView) -> String

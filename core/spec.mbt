@@ -31,12 +31,12 @@ pub(all) struct KeyEvent {
 
 ///|
 /// Streaming keyboard & bracketed-paste byte decoder (zero I/O, four-target safe).
-pub struct KeyDecoder {
-  priv mut in_paste : Bool
-  priv paste_buf : StringBuilder
-  priv mut paste_bytes : Int32
-  priv pending_bytes : Array[Byte]
-  priv mut swallow_lf : Bool
+struct KeyDecoder {
+  mut in_paste : Bool
+  paste_buf : StringBuilder
+  mut paste_bytes : Int32
+  pending_bytes : Array[Byte]
+  mut swallow_lf : Bool
 }
 
 ///|
@@ -387,12 +387,12 @@ declare pub fn[T] PromptAdapter::PromptAdapter(
 ) -> PromptAdapter[T]
 
 ///|
-pub struct InlineDiffRenderer {
-  priv mut prev_physical_rows : Int32
-  priv mut prev_lines : Array[String]
-  priv mut prev_line_rows : Array[Int32]
-  priv mut prev_cols : Int32
-  priv mut has_rendered : Bool
+struct InlineDiffRenderer {
+  mut prev_physical_rows : Int32
+  mut prev_lines : Array[String]
+  mut prev_line_rows : Array[Int32]
+  mut prev_cols : Int32
+  mut has_rendered : Bool
 }
 
 ///|
@@ -424,17 +424,17 @@ declare pub fn InlineDiffRenderer::on_resize(
 declare pub fn InlineDiffRenderer::reset(self : InlineDiffRenderer) -> Unit
 
 ///|
-pub struct InlineDriver[T] {
-  priv adapter : PromptAdapter[T]
-  priv theme : &Theme
-  priv styler : @ansi.Styler
-  priv renderer : InlineDiffRenderer
-  priv decoder : KeyDecoder
-  priv allow_back : Bool
-  priv sync_output : Bool
-  priv mut cols : Int32
-  priv mut rows : Int32
-  priv mut finished : Bool
+struct InlineDriver[T] {
+  adapter : PromptAdapter[T]
+  theme : &Theme
+  styler : @ansi.Styler
+  renderer : InlineDiffRenderer
+  decoder : KeyDecoder
+  allow_back : Bool
+  sync_output : Bool
+  mut cols : Int32
+  mut rows : Int32
+  mut finished : Bool
 }
 
 ///|
